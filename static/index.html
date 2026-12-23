@@ -278,7 +278,7 @@
   <!-- FIXED NAVIGATION -->
   <header class="fixed top-0 left-0 right-0 z-40 h-20 dominant-bg border-b-2 border-black">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
-      <button onclick="showHome()" class="flex items-center gap-3 cursor-pointer group">
+      <button onclick="navigateTo('home')" class="flex items-center gap-3 cursor-pointer group">
         <div class="w-10 h-10 bg-black flex items-center justify-center rounded-[10px] border-2 border-black group-hover:rotate-6 transition-transform">
           <svg class="w-6 h-6" style="color: var(--dominant);" fill="currentColor" viewBox="0 0 24 24">
             <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
@@ -287,10 +287,11 @@
         <span class="font-display text-2xl font-extrabold tracking-tighter">LearnIt</span>
       </button>
 
-      <nav class="hidden lg:flex items-center gap-8 font-bold text-sm">
-        <a href="#features" onclick="showHome()" class="hover:underline underline-offset-4">Features</a>
-        <a href="#how-it-works" onclick="showHome()" class="hover:underline underline-offset-4">How It Works</a>
-        <a href="#courses-section" onclick="showHome()" class="hover:underline underline-offset-4">My Courses</a>
+      <nav class="hidden md:flex items-center gap-2 font-bold text-sm">
+        <button data-nav="home" onclick="navigateTo('home')" class="nav-pill px-3.5 py-1.5 rounded-[10px] border-2 border-transparent hover:border-black cursor-pointer transition">Home</button>
+        <button data-nav="features" onclick="navigateTo('features')" class="nav-pill px-3.5 py-1.5 rounded-[10px] border-2 border-transparent hover:border-black cursor-pointer transition">Features</button>
+        <button data-nav="how-it-works" onclick="navigateTo('how-it-works')" class="nav-pill px-3.5 py-1.5 rounded-[10px] border-2 border-transparent hover:border-black cursor-pointer transition">How It Works</button>
+        <button data-nav="courses" onclick="navigateTo('courses')" class="nav-pill px-3.5 py-1.5 rounded-[10px] border-2 border-transparent hover:border-black cursor-pointer transition">My Courses</button>
       </nav>
 
       <div class="flex items-center gap-2.5">
@@ -315,15 +316,23 @@
           </button>
         </div>
 
-        <button id="back-home-btn" onclick="showHome()" class="hidden nb-btn nb-btn-white px-4 py-2 text-sm font-bold cursor-pointer">
-          ← Courses
+        <button id="back-home-btn" onclick="navigateTo('courses')" class="hidden nb-btn nb-btn-white px-4 py-2 text-sm font-bold cursor-pointer">
+          ← My Courses
         </button>
       </div>
     </div>
   </header>
 
-  <!-- HOME / LANDING VIEW -->
-  <main id="home-view" class="pt-20">
+  <!-- MOBILE NAV BAR -->
+  <div class="md:hidden fixed top-20 left-0 right-0 z-30 dominant-bg border-b-2 border-black px-3 py-2 flex items-center gap-2 overflow-x-auto text-xs font-bold">
+    <button data-nav="home" onclick="navigateTo('home')" class="nav-pill shrink-0 px-3 py-1 rounded-[8px] border-2 border-transparent">Home</button>
+    <button data-nav="features" onclick="navigateTo('features')" class="nav-pill shrink-0 px-3 py-1 rounded-[8px] border-2 border-transparent">Features</button>
+    <button data-nav="how-it-works" onclick="navigateTo('how-it-works')" class="nav-pill shrink-0 px-3 py-1 rounded-[8px] border-2 border-transparent">How It Works</button>
+    <button data-nav="courses" onclick="navigateTo('courses')" class="nav-pill shrink-0 px-3 py-1 rounded-[8px] border-2 border-transparent">My Courses</button>
+  </div>
+
+  <!-- PAGE: HOME -->
+  <main id="page-home" class="pt-32 md:pt-20">
 
     <!-- HERO SECTION -->
     <section class="dot-pattern border-b-2 border-black py-16 lg:py-24 overflow-hidden">
@@ -499,8 +508,105 @@
       </div>
     </section>
 
+    <!-- QUICK EXPLORE LINKS (Home stays focused) -->
+    <section class="bg-white py-12 border-b-2 border-black">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-5">
+        <button onclick="navigateTo('courses')" class="text-left surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 card-lift cursor-pointer space-y-2">
+          <span class="inline-block nb-btn-accent border-2 border-black px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase">Library</span>
+          <h3 class="font-display text-2xl font-extrabold">My Courses →</h3>
+          <p class="text-sm text-muted">View all your saved, in-progress, and completed courses in one place.</p>
+        </button>
+        <button onclick="navigateTo('features')" class="text-left surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 card-lift cursor-pointer space-y-2">
+          <span class="inline-block sage-card border-2 border-black px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase">Explore</span>
+          <h3 class="font-display text-2xl font-extrabold">Features →</h3>
+          <p class="text-sm text-muted">See AUTO & Manual partitioning, placement tests, notes, and playlists.</p>
+        </button>
+        <button onclick="navigateTo('how-it-works')" class="text-left surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 card-lift cursor-pointer space-y-2">
+          <span class="inline-block muted-card border-2 border-black px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase">Guide</span>
+          <h3 class="font-display text-2xl font-extrabold">How It Works →</h3>
+          <p class="text-sm text-muted">Learn the 3-step workflow and read what learners say.</p>
+        </button>
+      </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer class="bg-[#171e19] text-white py-14">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+        <div class="space-y-3">
+          <span class="font-display text-2xl font-extrabold" style="color: var(--dominant);">LearnIt</span>
+          <p class="text-xs text-[#b7c6c2]">Open-access AI course builder. 100% free for everyone.</p>
+        </div>
+        <div class="space-y-2 text-sm">
+          <p class="font-bold" style="color: var(--dominant);">Pages</p>
+          <p><button onclick="navigateTo('home')" class="text-[#b7c6c2] hover:underline cursor-pointer">Home</button></p>
+          <p><button onclick="navigateTo('features')" class="text-[#b7c6c2] hover:underline cursor-pointer">Features</button></p>
+          <p><button onclick="navigateTo('how-it-works')" class="text-[#b7c6c2] hover:underline cursor-pointer">How It Works</button></p>
+          <p><button onclick="navigateTo('courses')" class="text-[#b7c6c2] hover:underline cursor-pointer">My Courses</button></p>
+        </div>
+        <div class="space-y-2 text-sm">
+          <p class="font-bold" style="color: var(--dominant);">Resources</p>
+          <p class="text-[#b7c6c2]">Study Schedules</p>
+          <p class="text-[#b7c6c2]">Timestamp Notes</p>
+          <p class="text-[#b7c6c2]">Playlist Paths</p>
+        </div>
+        <div class="space-y-3">
+          <p class="font-bold text-sm" style="color: var(--dominant);">Community</p>
+          <div class="flex gap-2">
+            <a href="https://github.com/shaikjalil-git/learnit" target="_blank" class="w-10 h-10 bg-[#272727] border-2 border-gray-500 hover:text-black rounded-[8px] flex items-center justify-center font-bold text-xs transition" onmouseover="this.style.background=getComputedStyle(document.documentElement).getPropertyValue('--dominant')" onmouseout="this.style.background='#272727'">GH</a>
+            <a href="#" class="w-10 h-10 bg-[#272727] border-2 border-gray-500 hover:text-black rounded-[8px] flex items-center justify-center font-bold text-xs transition" onmouseover="this.style.background=getComputedStyle(document.documentElement).getPropertyValue('--dominant')" onmouseout="this.style.background='#272727'">X</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- PAGE: FEATURES -->
+  <main id="page-features" class="hidden pt-32 md:pt-20">
+    <!-- FEATURE GRID -->
+    <section class="dot-pattern border-b-2 border-black py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-12 space-y-3">
+          <span class="inline-block surface-card border-2 border-black px-3 py-1 rounded-full text-xs font-bold shadow-hard-4">FEATURES</span>
+          <h1 class="font-display text-5xl sm:text-6xl font-extrabold">Everything you need to finish</h1>
+          <p class="text-base text-muted">Built to turn passive YouTube watching into real mastery — completely free.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">01</div>
+            <h3 class="font-display text-2xl font-extrabold">AUTO & Manual Paths</h3>
+            <p class="text-sm text-muted">Let AI auto-structure any video into optimal modules & breaks, or customize every count manually.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">02</div>
+            <h3 class="font-display text-2xl font-extrabold">Playlist-as-a-Path</h3>
+            <p class="text-sm text-muted">Paste any YouTube playlist link to batch videos by time with built-in study breaks between modules.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">03</div>
+            <h3 class="font-display text-2xl font-extrabold">Placement Test</h3>
+            <p class="text-sm text-muted">Take a 2-minute diagnostic quiz to skip mastered lessons and cut hours off your path.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">04</div>
+            <h3 class="font-display text-2xl font-extrabold">Timestamp Notes</h3>
+            <p class="text-sm text-muted">Every note links directly to the exact second in the video, paired with a personal scratchpad.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">05</div>
+            <h3 class="font-display text-2xl font-extrabold">Theater & Fullscreen</h3>
+            <p class="text-sm text-muted">Focus deeply with Theater Mode, native Fullscreen playback, and the Recharge Break Lounge.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">06</div>
+            <h3 class="font-display text-2xl font-extrabold">100% Free Forever</h3>
+            <p class="text-sm text-muted">Zero subscriptions, zero locked lessons, and optional accounts to keep your courses private.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- PROBLEM VS SOLUTION -->
-    <section class="bg-white py-20 border-b-2 border-black">
+    <section class="bg-white py-16 border-b-2 border-black">
       <div class="max-w-7xl mx-auto px-4 sm:px-6">
         <h2 class="font-display text-4xl sm:text-5xl font-extrabold text-center mb-12">Stop drowning in 6-hour videos</h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -529,57 +635,8 @@
       </div>
     </section>
 
-    <!-- FEATURE GRID -->
-    <section id="features" class="dot-pattern border-b-2 border-black py-20">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6">
-        <h2 class="font-display text-4xl sm:text-5xl font-extrabold text-center mb-12">Everything you need to finish</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
-            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">01</div>
-            <h3 class="font-display text-2xl font-extrabold">Manual Partitioning</h3>
-            <p class="text-sm text-muted">Set exact module counts, parts, timestamps, and study breaks manually anytime.</p>
-          </div>
-          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
-            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">02</div>
-            <h3 class="font-display text-2xl font-extrabold">Placement Test</h3>
-            <p class="text-sm text-muted">Take a quick diagnostic quiz to skip mastered lessons and cut hours off your path.</p>
-          </div>
-          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
-            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">03</div>
-            <h3 class="font-display text-2xl font-extrabold">Timestamp Notes</h3>
-            <p class="text-sm text-muted">Every note links directly to the exact second in the video for instant review.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- HOW IT WORKS -->
-    <section id="how-it-works" class="bg-[#171e19] text-white py-20 border-b-2 border-black">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6">
-        <h2 class="font-display text-4xl sm:text-5xl font-extrabold text-center mb-16">How It Works</h2>
-        <div class="relative grid grid-cols-1 md:grid-cols-3 gap-10">
-          <div class="hidden md:block absolute top-12 left-[16%] right-[16%] h-1 bg-[#2e3831]"></div>
-          <div class="relative flex flex-col items-center text-center space-y-4">
-            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 border-[#b7c6c2] flex items-center justify-center font-display text-3xl font-extrabold z-10">1</div>
-            <h3 class="font-display text-2xl font-extrabold">Paste URL</h3>
-            <p class="text-sm text-[#b7c6c2]">Drop any YouTube video link and choose your modules, parts, and breaks.</p>
-          </div>
-          <div class="relative flex flex-col items-center text-center space-y-4">
-            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 flex items-center justify-center font-display text-3xl font-extrabold z-10" style="border-color: var(--dominant); color: var(--dominant);">2</div>
-            <h3 class="font-display text-2xl font-extrabold">Take Placement</h3>
-            <p class="text-sm text-[#b7c6c2]">Skip topics you already know in 2 minutes and customize your structure.</p>
-          </div>
-          <div class="relative flex flex-col items-center text-center space-y-4">
-            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 border-white flex items-center justify-center font-display text-3xl font-extrabold z-10">3</div>
-            <h3 class="font-display text-2xl font-extrabold">Master & Quiz</h3>
-            <p class="text-sm text-[#b7c6c2]">Watch, read timestamped notes, pass quizzes, and follow your daily schedule.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- USE CASE PERSONAS -->
-    <section class="bg-white py-20 border-b-2 border-black">
+    <section class="bg-white py-16 border-b-2 border-black">
       <div class="max-w-7xl mx-auto px-4 sm:px-6">
         <h2 class="font-display text-4xl sm:text-5xl font-extrabold text-center mb-12">Built for every learner</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -599,28 +656,51 @@
             <p class="text-sm text-white/80">Get structured, cohort-grade courses from free YouTube content without paying a dime.</p>
           </div>
         </div>
+        <div class="text-center mt-12">
+          <button onclick="navigateTo('home')" class="nb-btn-lg nb-btn-black bg-black text-white px-8 py-4 text-base font-bold cursor-pointer">Generate a Course Now →</button>
+        </div>
       </div>
     </section>
+  </main>
 
-    <!-- YOUR COURSES LIBRARY -->
-    <section id="courses-section" class="bg-white py-20 border-b-2 border-black">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
-        <div class="flex items-center justify-between">
-          <h2 class="font-display text-4xl font-extrabold">Your Courses</h2>
-          <span id="course-count" class="nb-btn-accent border-2 border-black px-3 py-1 rounded-full text-xs font-bold"></span>
+  <!-- PAGE: HOW IT WORKS -->
+  <main id="page-how-it-works" class="hidden pt-32 md:pt-20">
+    <section class="bg-[#171e19] text-white py-20 border-b-2 border-black">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-16 space-y-3">
+          <span class="inline-block bg-white text-black border-2 border-black px-3 py-1 rounded-full text-xs font-bold">3 SIMPLE STEPS</span>
+          <h1 class="font-display text-5xl sm:text-6xl font-extrabold">How It Works</h1>
+          <p class="text-base text-[#b7c6c2]">Go from an overwhelming YouTube link to a personalized study path in seconds.</p>
         </div>
-        <div id="courses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        <div class="relative grid grid-cols-1 md:grid-cols-3 gap-10">
+          <div class="hidden md:block absolute top-12 left-[16%] right-[16%] h-1 bg-[#2e3831]"></div>
+          <div class="relative flex flex-col items-center text-center space-y-4">
+            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 border-[#b7c6c2] flex items-center justify-center font-display text-3xl font-extrabold z-10">1</div>
+            <h3 class="font-display text-2xl font-extrabold">Paste Video or Playlist</h3>
+            <p class="text-sm text-[#b7c6c2]">Use AUTO (AI) for instant smart structuring, or pick Manual / Playlist batching.</p>
+          </div>
+          <div class="relative flex flex-col items-center text-center space-y-4">
+            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 flex items-center justify-center font-display text-3xl font-extrabold z-10" style="border-color: var(--dominant); color: var(--dominant);">2</div>
+            <h3 class="font-display text-2xl font-extrabold">Take Placement Test</h3>
+            <p class="text-sm text-[#b7c6c2]">Skip topics you already know in 2 minutes and customize your structure anytime.</p>
+          </div>
+          <div class="relative flex flex-col items-center text-center space-y-4">
+            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 border-white flex items-center justify-center font-display text-3xl font-extrabold z-10">3</div>
+            <h3 class="font-display text-2xl font-extrabold">Master, Break & Track</h3>
+            <p class="text-sm text-[#b7c6c2]">Watch in Theater/Fullscreen, use timestamp notes & quizzes, and track your Mastery %.</p>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- TESTIMONIALS -->
-    <section class="sage-card py-20 border-b-2 border-black">
+    <section class="sage-card py-16 border-b-2 border-black">
       <div class="max-w-7xl mx-auto px-4 sm:px-6">
         <h2 class="font-display text-4xl font-extrabold text-center mb-12">Loved by learners</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div class="surface-card border-2 border-black rounded-tr-3xl rounded-bl-3xl rounded-tl-[2px] rounded-br-[2px] p-6 shadow-hard-4 space-y-3 card-lift">
             <div class="text-[#ffbc2e] text-lg">★★★★★</div>
-            <p class="text-sm font-medium">"Being able to manually split modules and add 5-minute breaks fixed my focus completely."</p>
+            <p class="text-sm font-medium">"Being able to turn a whole playlist into timed batches with 5-minute breaks fixed my focus completely."</p>
             <p class="text-xs font-bold">— Maya R., Frontend Dev</p>
           </div>
           <div class="surface-card border-2 border-black rounded-tr-3xl rounded-bl-3xl rounded-tl-[2px] rounded-br-[2px] p-6 shadow-hard-4 space-y-3 card-lift">
@@ -634,45 +714,51 @@
             <p class="text-xs font-bold">— Priya S., Data Analyst</p>
           </div>
         </div>
+        <div class="text-center mt-12">
+          <button onclick="navigateTo('home')" class="nb-btn-lg nb-btn-black bg-black text-white px-8 py-4 text-base font-bold cursor-pointer">Try It Free →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PAGE: MY COURSES -->
+  <main id="page-courses" class="hidden pt-32 md:pt-20 min-h-screen bg-white">
+    <section class="dot-pattern border-b-2 border-black py-12">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="space-y-2">
+          <span class="inline-block surface-card border-2 border-black px-3 py-1 rounded-full text-xs font-bold shadow-hard-4">YOUR LIBRARY</span>
+          <h1 class="font-display text-5xl font-extrabold">My Courses</h1>
+          <p class="text-sm text-muted">Pick up any half-done course right where you left off.</p>
+        </div>
+        <button onclick="navigateTo('home')" class="nb-btn nb-btn-black bg-black text-white px-5 py-2.5 text-sm font-bold cursor-pointer self-start sm:self-auto">
+          + New Course / Playlist
+        </button>
       </div>
     </section>
 
-    <!-- FINAL CTA -->
-    <section class="dot-pattern py-20 border-b-2 border-black text-center">
-      <div class="max-w-3xl mx-auto px-4 space-y-6">
-        <h2 class="font-display text-5xl sm:text-6xl font-extrabold">Ready to learn smarter?</h2>
-        <p class="text-lg font-medium text-muted">No subscriptions. No locked lessons. Just structured knowledge.</p>
-        <a href="#hero-input" class="inline-block nb-btn-lg nb-btn-black bg-black text-white px-8 py-4 text-base font-bold">Create Your First Course ↑</a>
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      <!-- IN PROGRESS / HALF-DONE COURSES -->
+      <div id="in-progress-section" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-2xl sm:text-3xl font-extrabold">🔥 Continue Learning (In Progress)</h2>
+          <span id="in-progress-count" class="nb-btn-accent border-2 border-black px-3 py-0.5 rounded-full text-xs font-bold"></span>
+        </div>
+        <div id="in-progress-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
       </div>
-    </section>
 
-    <!-- FOOTER -->
-    <footer class="bg-[#171e19] text-white py-14">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-        <div class="space-y-3">
-          <span class="font-display text-2xl font-extrabold" style="color: var(--dominant);">LearnIt</span>
-          <p class="text-xs text-[#b7c6c2]">Open-access AI course builder. 100% free for everyone.</p>
-        </div>
-        <div class="space-y-2 text-sm">
-          <p class="font-bold" style="color: var(--dominant);">Product</p>
-          <p class="text-[#b7c6c2]">Course Generator</p>
-          <p class="text-[#b7c6c2]">Manual Partitioning</p>
-          <p class="text-[#b7c6c2]">Placement Tests</p>
-        </div>
-        <div class="space-y-2 text-sm">
-          <p class="font-bold" style="color: var(--dominant);">Resources</p>
-          <p class="text-[#b7c6c2]">Study Schedules</p>
-          <p class="text-[#b7c6c2]">Timestamp Notes</p>
-        </div>
-        <div class="space-y-3">
-          <p class="font-bold text-sm" style="color: var(--dominant);">Community</p>
-          <div class="flex gap-2">
-            <a href="#" class="w-10 h-10 bg-[#272727] border-2 border-gray-500 hover:text-black rounded-[8px] flex items-center justify-center font-bold text-xs transition" onmouseover="this.style.background=getComputedStyle(document.documentElement).getPropertyValue('--dominant')" onmouseout="this.style.background='#272727'">GH</a>
-            <a href="#" class="w-10 h-10 bg-[#272727] border-2 border-gray-500 hover:text-black rounded-[8px] flex items-center justify-center font-bold text-xs transition" onmouseover="this.style.background=getComputedStyle(document.documentElement).getPropertyValue('--dominant')" onmouseout="this.style.background='#272727'">X</a>
+      <!-- FILTER TABS + ALL COURSES -->
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-black/15 pb-4">
+          <div class="inline-flex border-2 border-black rounded-[10px] overflow-hidden muted-card text-xs font-bold">
+            <button id="filter-all" onclick="setCourseFilter('all')" class="px-4 py-2 cursor-pointer nb-btn-accent">All</button>
+            <button id="filter-in_progress" onclick="setCourseFilter('in_progress')" class="px-4 py-2 cursor-pointer border-l-2 border-black">In Progress</button>
+            <button id="filter-completed" onclick="setCourseFilter('completed')" class="px-4 py-2 cursor-pointer border-l-2 border-black">Completed</button>
           </div>
+          <span id="course-count" class="nb-btn-accent border-2 border-black px-3 py-1 rounded-full text-xs font-bold"></span>
         </div>
+        <div id="courses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
       </div>
-    </footer>
+    </section>
   </main>
 
   <!-- COURSE PLAYER VIEW -->
@@ -873,34 +959,104 @@
     let breakInterval = null;
     let breakRemaining = 300;
 
-    async function loadCourses() {
-      const res = await fetch('/api/courses');
-      const courses = await res.json();
-      renderRecentCourseCard(courses);
-      document.getElementById('course-count').textContent = `${courses.length} Courses`;
-      document.getElementById('courses-grid').innerHTML = courses.map(c => {
-        const done = (c.progress?.completed_lessons?.length || 0) + (c.progress?.skipped_lessons?.length || 0);
-        return `
-          <div class="surface-card border-2 border-black rounded-2xl shadow-hard-4 overflow-hidden flex flex-col card-lift group">
-            <div class="relative aspect-video border-b-2 border-black bg-black overflow-hidden">
-              <img src="${c.thumbnail_url}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-              <span class="absolute bottom-2 right-2 nb-btn-accent border-2 border-black px-2 py-0.5 rounded-[6px] text-xs font-bold">${c.duration_label}</span>
+    let allCoursesCache = [];
+    let courseFilter = 'all';
+
+    function renderCourseCard(c, highlight = false) {
+      const done = c.done_count ?? ((c.progress?.completed_lessons?.length || 0) + (c.progress?.skipped_lessons?.length || 0));
+      const total = c.total_lessons ?? 0;
+      const pct = c.mastery_pct ?? (total ? Math.round((done / total) * 100) : 0);
+      const isHalfDone = pct > 0 && pct < 100;
+      const isCompleted = total > 0 && pct === 100;
+      const badgeText = isCompleted ? 'Completed' : isHalfDone ? `${pct}% Done` : c.duration_label;
+
+      return `
+        <div class="surface-card border-2 border-black rounded-2xl ${highlight ? 'shadow-hard-8' : 'shadow-hard-4'} overflow-hidden flex flex-col card-lift group">
+          <div class="relative aspect-video border-b-2 border-black bg-black overflow-hidden">
+            <img src="${c.thumbnail_url}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full border-2 border-black text-[10px] font-bold uppercase ${isCompleted ? 'bg-emerald-500 text-white' : isHalfDone ? 'nb-btn-accent' : 'surface-card'}">
+              ${isCompleted ? '✓ Mastered' : isHalfDone ? 'In Progress' : 'Not Started'}
+            </span>
+            <span class="absolute bottom-2 right-2 bg-black text-white px-2 py-0.5 rounded-[6px] text-xs font-mono font-bold">${badgeText}</span>
+          </div>
+          <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
+            <div class="space-y-2">
+              <p class="text-xs font-bold uppercase text-muted">${escapeHtml(c.channel)}</p>
+              <h3 class="font-display text-xl font-extrabold line-clamp-2">${escapeHtml(c.title)}</h3>
+              <div class="muted-card border-2 border-black rounded-[10px] p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-bold">
+                  <span>${total ? `${done}/${total} parts` : `${done} done`}</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="w-full h-2.5 surface-card border border-black rounded-full overflow-hidden">
+                  <div class="h-full transition-all duration-500" style="width:${pct}%; background: ${isCompleted ? '#10b981' : 'var(--dominant)'};"></div>
+                </div>
+              </div>
             </div>
-            <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
-              <div>
-                <p class="text-xs font-bold uppercase text-muted">${escapeHtml(c.channel)}</p>
-                <h3 class="font-display text-xl font-extrabold mt-1 line-clamp-2">${escapeHtml(c.title)}</h3>
-              </div>
-              <div class="flex items-center justify-between pt-3 border-t-2 border-black/10">
-                <button onclick="openCourse('${c.id}')" class="nb-btn nb-btn-accent px-4 py-2 text-xs font-bold cursor-pointer">
-                  ${done > 0 ? 'Continue' : 'Open Course'} →
-                </button>
-                <button onclick="deleteCourse('${c.id}')" class="text-xs font-bold text-red-500 hover:underline cursor-pointer">Delete</button>
-              </div>
+            <div class="flex items-center justify-between pt-3 border-t-2 border-black/10">
+              <button onclick="openCourse('${c.id}')" class="nb-btn nb-btn-accent px-4 py-2 text-xs font-bold cursor-pointer">
+                ${isHalfDone ? 'Resume Course' : isCompleted ? 'Review Course' : 'Open Course'} →
+              </button>
+              <button onclick="deleteCourse('${c.id}')" class="text-xs font-bold text-red-500 hover:underline cursor-pointer">Delete</button>
             </div>
           </div>
+        </div>
+      `;
+    }
+
+    function setCourseFilter(filter) {
+      courseFilter = filter;
+      ['all', 'in_progress', 'completed'].forEach(f => {
+        const btn = document.getElementById(`filter-${f}`);
+        if (btn) btn.classList.toggle('nb-btn-accent', f === filter);
+      });
+      renderCoursesPage();
+    }
+
+    function renderCoursesPage() {
+      const recentId = localStorage.getItem('learnit_recent_course');
+      const courses = [...allCoursesCache].sort((a, b) => {
+        const aScore = (a.id === recentId ? 4 : 0) + ((a.mastery_pct > 0 && a.mastery_pct < 100) ? 2 : 0);
+        const bScore = (b.id === recentId ? 4 : 0) + ((b.mastery_pct > 0 && b.mastery_pct < 100) ? 2 : 0);
+        return bScore - aScore;
+      });
+
+      // Half-done / recent courses highlighted at top
+      const inProgress = courses.filter(c => (c.mastery_pct > 0 && c.mastery_pct < 100) || (c.id === recentId && c.mastery_pct < 100));
+      const ipSection = document.getElementById('in-progress-section');
+      const ipGrid = document.getElementById('in-progress-grid');
+      if (ipSection && ipGrid) {
+        ipSection.classList.toggle('hidden', inProgress.length === 0);
+        document.getElementById('in-progress-count').textContent = `${inProgress.length} Active`;
+        ipGrid.innerHTML = inProgress.map(c => renderCourseCard(c, true)).join('');
+      }
+
+      const filtered = courses.filter(c => {
+        if (courseFilter === 'in_progress') return c.mastery_pct > 0 && c.mastery_pct < 100;
+        if (courseFilter === 'completed') return c.total_lessons > 0 && c.mastery_pct === 100;
+        return true;
+      });
+
+      document.getElementById('course-count').textContent = `${filtered.length} Course${filtered.length === 1 ? '' : 's'}`;
+      const grid = document.getElementById('courses-grid');
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="col-span-full muted-card border-2 border-dashed border-gray-400 rounded-2xl p-10 text-center space-y-3">
+            <p class="font-display text-2xl font-extrabold">No courses here yet</p>
+            <p class="text-sm text-muted">Start a new YouTube video or playlist path from the Home page.</p>
+            <button onclick="navigateTo('home')" class="nb-btn nb-btn-accent px-5 py-2 text-sm font-bold cursor-pointer">Create Course →</button>
+          </div>
         `;
-      }).join('');
+      } else {
+        grid.innerHTML = filtered.map(c => renderCourseCard(c, false)).join('');
+      }
+    }
+
+    async function loadCourses() {
+      const res = await fetch('/api/courses');
+      allCoursesCache = await res.json();
+      renderRecentCourseCard(allCoursesCache);
+      renderCoursesPage();
     }
 
     function renderRecentCourseCard(courses) {
@@ -1058,29 +1214,59 @@
       loadCourses();
     }
 
-    function showHome() {
+    function navigateTo(page, updateHash = true) {
       stopBreakTimer();
-      document.getElementById('player-view').classList.add('hidden');
-      document.getElementById('home-view').classList.remove('hidden');
-      document.getElementById('back-home-btn').classList.add('hidden');
-      document.getElementById('yt-iframe').src = '';
-      loadCourses();
+      const pages = ['home', 'features', 'how-it-works', 'courses', 'player'];
+      const target = pages.includes(page) ? page : 'home';
+
+      ['home', 'features', 'how-it-works', 'courses'].forEach(p => {
+        const el = document.getElementById(`page-${p}`);
+        if (el) el.classList.toggle('hidden', p !== target);
+      });
+      document.getElementById('player-view').classList.toggle('hidden', target !== 'player');
+      document.getElementById('back-home-btn').classList.toggle('hidden', target !== 'player');
+
+      if (target !== 'player') {
+        document.getElementById('yt-iframe').src = '';
+      }
+
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        const active = btn.getAttribute('data-nav') === target;
+        btn.classList.toggle('nb-btn-accent', active);
+        btn.classList.toggle('border-black', active);
+        btn.classList.toggle('border-transparent', !active);
+      });
+
+      // Ensure elements inside newly revealed page are immediately visible
+      const activeContainer = target === 'player'
+        ? document.getElementById('player-view')
+        : document.getElementById(`page-${target}`);
+      activeContainer?.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
+
+      if (target === 'courses' || target === 'home') {
+        loadCourses();
+      }
+      if (updateHash && window.location.hash !== `#${target}`) {
+        window.history.pushState(null, '', `#${target}`);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showHome() {
+      navigateTo('home');
     }
 
     async function openCourse(id) {
       localStorage.setItem('learnit_recent_course', id);
       const res = await fetch(`/api/courses/${id}`);
       currentCourse = await res.json();
-      document.getElementById('home-view').classList.add('hidden');
-      document.getElementById('player-view').classList.remove('hidden');
-      document.getElementById('back-home-btn').classList.remove('hidden');
+      navigateTo('player');
       document.getElementById('player-channel').textContent = currentCourse.channel;
       document.getElementById('player-course-title').textContent = currentCourse.title;
       const first = currentCourse.modules[0]?.lessons[0];
       if (first) selectLesson(first.id);
       renderCurriculum();
       renderSchedule();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function getAllLessons() { return currentCourse.modules.flatMap(m => m.lessons); }
@@ -1642,8 +1828,16 @@
       showHome();
     }
 
+    window.addEventListener('hashchange', () => {
+      const hash = window.location.hash.replace('#', '');
+      if (['home', 'features', 'how-it-works', 'courses'].includes(hash)) {
+        navigateTo(hash, false);
+      }
+    });
+
     loadAuthUser();
-    loadCourses();
+    const initialHash = window.location.hash.replace('#', '');
+    navigateTo(['home', 'features', 'how-it-works', 'courses'].includes(initialHash) ? initialHash : 'home', false);
   </script>
 </body>
 </html>
