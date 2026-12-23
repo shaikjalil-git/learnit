@@ -235,8 +235,8 @@ def _build_quiz_for_segment(lesson_title: str, concepts: List[str], timestamp: i
 async def _try_llm_structure(
     meta: Dict[str, Any],
     transcript: List[Dict[str, Any]],
-    num_modules: int,
-    num_parts: int,
+    num_modules: Optional[int] = None,
+    num_parts: Optional[int] = None,
 ) -> Optional[Dict[str, Any]]:
     """If GEMINI_API_KEY or OPENAI_API_KEY is set, read the whole transcript via LLM for naming."""
     gemini_key = os.getenv("GEMINI_API_KEY")
@@ -251,9 +251,14 @@ async def _try_llm_structure(
         sampled.append(f"[{format_timestamp(seg['start'])}] {_clean_text(seg['text'])}")
     digest = "\n".join(sampled)[:14000]
 
+    partition_rule = (
+        f"Partition it into exactly {num_modules} modules and {num_parts} total lessons (parts)."
+        if num_modules and num_parts
+        else "Smartly choose the optimal number of modules (2-4) and bite-sized lessons (4-10) based on natural topic shifts."
+    )
     prompt = (
         f"You read the full transcript of '{meta['title']}' by {meta['channel']}.\n"
-        f"Partition it into exactly {num_modules} modules and {num_parts} total lessons (parts).\n"
+        f"{partition_rule}\n"
         f"Name every module and part cleanly by topic (NEVER copy raw transcript sentences).\n"
         f"Return STRICT JSON: {{\"modules\":[{{\"title\":\"...\",\"lessons\":[{{\"title\":\"...\",\"start_sec\":0,\"summary\":\"...\"}}]}}]}}\n\n"
         f"Transcript:\n{digest}"
@@ -291,16 +296,18 @@ def build_course_from_transcript(
     transcript: List[Dict[str, Any]],
     num_modules: Optional[int] = None,
     num_parts: Optional[int] = None,
-    break_minutes: int = 0,
+    break_minutes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Read the whole video transcript & chapters to produce topic-named modules and parts."""
     course_id = f"yt-{video_id}-{uuid.uuid4().hex[:6]}"
-    target_modules = max(1, min(8, num_modules)) if num_modules else 2
     chapters: List[Dict[str, Any]] = meta.get("chapters", [])
+    is_auto = num_modules is None and num_parts is None
 
     if not transcript:
         total_duration = 1800
         count = max(2, min(12, num_parts)) if num_parts else (len(chapters) if 2 <= len(chapters) <= 12 else 4)
+        target_modules = max(1, min(8, num_modules)) if num_modules else (2 if count <= 4 else 3)
+        effective_break = 5 if (is_auto and break_minutes is None) else (break_minutes or 0)
         step_sec = total_duration // count
         lessons = []
         for i in range(count):
@@ -328,7 +335,23 @@ def build_course_from_transcript(
     else:
         last_seg = transcript[-1]
         total_duration = int(last_seg["start"] + last_seg["duration"])
-        count = max(2, min(16, num_parts)) if num_parts else max(3, min(8, total_duration // 360 or 4))
+        if num_parts:
+            count = max(2, min(16, num_parts))
+        elif 3 <= len(chapters) <= 14:
+            # AUTO mode: align parts to the creator's real chapters when available
+            count = len(chapters)
+        else:
+            # AUTO mode: ~12 minutes per bite-sized part, between 3 and 10 parts
+            count = max(3, min(10, round(total_duration / 720) or 4))
+
+        target_modules = (
+            max(1, min(8, num_modules))
+            if num_modules
+            else (2 if count <= 4 else 3 if count <= 8 else 4)
+        )
+        effective_break = (
+            5 if (is_auto and break_minutes is None and total_duration >= 1500) else (break_minutes or 0)
+        )
 
         # Read the ENTIRE video transcript first to build global concept frequencies
         whole_video_tokens = re.findall(
@@ -399,15 +422,15 @@ def build_course_from_transcript(
         else:
             mod_title = mod_theme
 
-        if break_minutes > 0 and m_idx < target_modules - 1:
+        if effective_break > 0 and m_idx < target_modules - 1:
             mod_lessons.append(
                 {
                     "id": f"brk-{m_idx+1}",
                     "type": "break",
-                    "title": f"☕ {break_minutes}m Study Break",
+                    "title": f"☕ {effective_break}m Study Break",
                     "start_sec": mod_lessons[-1]["end_sec"],
                     "end_sec": mod_lessons[-1]["end_sec"],
-                    "duration": f"{break_minutes}m",
+                    "duration": f"{effective_break}m",
                     "summary": "Step away from the screen, hydrate, and let the concepts consolidate.",
                     "notes": [],
                     "quiz": [],

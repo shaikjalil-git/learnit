@@ -362,21 +362,46 @@
               </button>
             </div>
 
-            <!-- Custom Partitioning Controls -->
+            <!-- AUTO / Manual Toggle & Partitioning Controls -->
             <div class="flex flex-wrap items-center gap-3 pt-3 border-t-2 border-black/15 text-xs font-bold">
-              <span class="uppercase tracking-wider text-muted">Partitioning:</span>
-              <label class="flex items-center gap-1.5">
-                Modules
-                <input id="gen-modules" type="number" min="1" max="8" value="2" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
-              </label>
-              <label class="flex items-center gap-1.5">
-                Parts
-                <input id="gen-parts" type="number" min="2" max="16" value="4" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
-              </label>
-              <label class="flex items-center gap-1.5">
-                Break (m)
-                <input id="gen-break" type="number" min="0" max="30" value="5" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
-              </label>
+              <div class="inline-flex border-2 border-black rounded-[10px] overflow-hidden muted-card">
+                <button
+                  type="button"
+                  id="mode-auto-btn"
+                  onclick="setGenMode('auto')"
+                  class="px-3 py-1.5 cursor-pointer nb-btn-accent transition"
+                >
+                  ✨ AUTO (AI)
+                </button>
+                <button
+                  type="button"
+                  id="mode-manual-btn"
+                  onclick="setGenMode('manual')"
+                  class="px-3 py-1.5 cursor-pointer border-l-2 border-black transition"
+                >
+                  ✎ Manual
+                </button>
+              </div>
+
+              <span id="auto-mode-hint" class="text-[11px] font-medium text-muted">
+                AI picks optimal modules, topic parts & breaks automatically.
+              </span>
+
+              <div id="manual-mode-controls" class="hidden flex flex-wrap items-center gap-2.5">
+                <label class="flex items-center gap-1.5">
+                  Modules
+                  <input id="gen-modules" type="number" min="1" max="8" value="2" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+                </label>
+                <label class="flex items-center gap-1.5">
+                  Parts
+                  <input id="gen-parts" type="number" min="2" max="16" value="4" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+                </label>
+                <label class="flex items-center gap-1.5">
+                  Break (m)
+                  <input id="gen-break" type="number" min="0" max="30" value="5" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+                </label>
+              </div>
+
               <div class="ml-auto flex gap-2">
                 <button type="button" onclick="fillExample('https://www.youtube.com/watch?v=PkZNo7MFNFg')" class="underline hover:opacity-70 cursor-pointer">JS Course</button>
                 <button type="button" onclick="fillExample('https://www.youtube.com/watch?v=8jLOx1hD3_o')" class="underline hover:opacity-70 cursor-pointer">C++</button>
@@ -860,6 +885,17 @@
       }).join('');
     }
 
+    let genMode = 'auto';
+
+    function setGenMode(mode) {
+      genMode = mode === 'manual' ? 'manual' : 'auto';
+      const isAuto = genMode === 'auto';
+      document.getElementById('mode-auto-btn').classList.toggle('nb-btn-accent', isAuto);
+      document.getElementById('mode-manual-btn').classList.toggle('nb-btn-accent', !isAuto);
+      document.getElementById('auto-mode-hint').classList.toggle('hidden', !isAuto);
+      document.getElementById('manual-mode-controls').classList.toggle('hidden', isAuto);
+    }
+
     function fillExample(url) { document.getElementById('youtube-url-input').value = url; }
 
     async function handleGenerate(e) {
@@ -868,17 +904,21 @@
       const errEl = document.getElementById('generate-error');
       errEl.classList.add('hidden');
       btn.disabled = true;
-      btn.textContent = 'Generating...';
+      btn.textContent = genMode === 'auto' ? 'AI Structuring...' : 'Generating...';
       try {
+        const payload = {
+          url: document.getElementById('youtube-url-input').value.trim(),
+          mode: genMode,
+        };
+        if (genMode === 'manual') {
+          payload.num_modules = parseInt(document.getElementById('gen-modules').value) || 2;
+          payload.num_parts = parseInt(document.getElementById('gen-parts').value) || 4;
+          payload.break_minutes = parseInt(document.getElementById('gen-break').value) || 0;
+        }
         const res = await fetch('/api/courses/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            url: document.getElementById('youtube-url-input').value.trim(),
-            num_modules: parseInt(document.getElementById('gen-modules').value) || 2,
-            num_parts: parseInt(document.getElementById('gen-parts').value) || 4,
-            break_minutes: parseInt(document.getElementById('gen-break').value) || 0,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Failed to generate course');

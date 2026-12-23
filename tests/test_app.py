@@ -142,3 +142,21 @@ def test_user_auth_and_course_isolation():
 
         assert bob.get(f"/api/courses/{sample['id']}").status_code == 403
         assert alice.get(f"/api/courses/{sample['id']}").status_code == 200
+
+
+def test_auto_mode_smart_partitioning():
+    # Simulate a 40-minute video with no manual counts supplied
+    transcript = [
+        {"text": f"Segment {i} covers Python concepts and practical coding patterns", "start": i * 120, "duration": 120}
+        for i in range(20)
+    ]
+    course = build_course_from_transcript(
+        "auto1234567",
+        {"title": "Python 40m Guide", "channel": "Dev", "thumbnail_url": "http://x/y.jpg", "chapters": []},
+        transcript,
+    )
+    lesson_count = sum(1 for m in course["modules"] for l in m["lessons"] if l["type"] == "lesson")
+    break_count = sum(1 for m in course["modules"] for l in m["lessons"] if l["type"] == "break")
+    assert 3 <= lesson_count <= 10
+    assert len(course["modules"]) >= 2
+    assert break_count >= 1

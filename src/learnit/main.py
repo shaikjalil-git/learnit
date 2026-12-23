@@ -53,9 +53,10 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 class GenerateRequest(BaseModel):
     url: str = Field(..., min_length=5, max_length=500)
+    mode: str = Field(default="auto")
     num_modules: Optional[int] = Field(default=None, ge=1, le=8)
     num_parts: Optional[int] = Field(default=None, ge=2, le=16)
-    break_minutes: int = Field(default=0, ge=0, le=60)
+    break_minutes: Optional[int] = Field(default=None, ge=0, le=60)
 
 
 class RegisterRequest(BaseModel):
@@ -172,20 +173,21 @@ async def generate_course(req: GenerateRequest, request: Request) -> Dict[str, A
         )
     meta = await fetch_youtube_metadata(video_id)
     transcript = fetch_transcript(video_id)
+    is_auto = req.mode.lower() != "manual"
     course = build_course_from_transcript(
         video_id,
         meta,
         transcript,
-        num_modules=req.num_modules,
-        num_parts=req.num_parts,
-        break_minutes=req.break_minutes,
+        num_modules=None if is_auto else req.num_modules,
+        num_parts=None if is_auto else req.num_parts,
+        break_minutes=None if is_auto else (req.break_minutes or 0),
     )
     if transcript:
         llm_data = await _try_llm_structure(
             meta,
             transcript,
-            num_modules=req.num_modules or 2,
-            num_parts=req.num_parts or 4,
+            num_modules=None if is_auto else (req.num_modules or 2),
+            num_parts=None if is_auto else (req.num_parts or 4),
         )
         if llm_data and llm_data.get("modules"):
             flat_llm = [l for m in llm_data["modules"] for l in m.get("lessons", [])]
