@@ -10,7 +10,12 @@ os.environ["DB_PATH"] = str(Path(_TMP_DIR.name) / "test_learnit.db")
 
 from fastapi.testclient import TestClient  # noqa: E402
 from learnit.main import app  # noqa: E402
-from learnit.course_engine import build_course_from_transcript, extract_youtube_id  # noqa: E402
+from learnit.course_engine import (
+    build_course_from_playlist,
+    build_course_from_transcript,
+    extract_playlist_id,
+    extract_youtube_id,
+)  # noqa: E402
 
 
 def test_health_and_home():
@@ -160,3 +165,34 @@ def test_auto_mode_smart_partitioning():
     assert 3 <= lesson_count <= 10
     assert len(course["modules"]) >= 2
     assert break_count >= 1
+
+
+def test_playlist_extraction_and_timed_grouping():
+    assert (
+        extract_playlist_id("https://www.youtube.com/playlist?list=PLillGF-RfqbZ2ybcoD2OaabW2P7Ws8CWu")
+        == "PLillGF-RfqbZ2ybcoD2OaabW2P7Ws8CWu"
+    )
+    assert (
+        extract_playlist_id("https://www.youtube.com/watch?v=PkZNo7MFNFg&list=PLillGF-RfqbZ2ybcoD2OaabW2P7Ws8CWu")
+        == "PLillGF-RfqbZ2ybcoD2OaabW2P7Ws8CWu"
+    )
+    assert extract_playlist_id("https://example.com/not-a-playlist") is None
+
+    playlist_meta = {
+        "playlist_id": "PLtest12345678",
+        "title": "JS Crash Series",
+        "channel": "Traversy",
+        "videos": [
+            {"video_id": f"vid0000000{i}", "title": f"Episode {i+1}: JS Topic {i+1}", "duration_sec": 900, "thumbnail_url": "http://x/y.jpg"}
+            for i in range(5)
+        ],
+    }
+    course = build_course_from_playlist(
+        "PLtest12345678", playlist_meta, target_module_minutes=30, break_minutes=5
+    )
+    assert len(course["modules"]) >= 2
+    lessons = [l for m in course["modules"] for l in m["lessons"] if l["type"] == "lesson"]
+    breaks = [l for m in course["modules"] for l in m["lessons"] if l["type"] == "break"]
+    assert len(lessons) == 5
+    assert lessons[2]["youtube_id"] == "vid00000002"
+    assert len(breaks) >= 1

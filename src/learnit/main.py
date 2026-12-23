@@ -13,10 +13,13 @@ from pydantic import BaseModel, Field
 from . import auth, database
 from .course_engine import (
     _try_llm_structure,
+    build_course_from_playlist,
     build_course_from_transcript,
+    extract_playlist_id,
     extract_youtube_id,
     fetch_transcript,
     fetch_youtube_metadata,
+    fetch_youtube_playlist,
 )
 
 
@@ -160,6 +163,39 @@ def get_courses(request: Request) -> List[Dict[str, Any]]:
 def get_course_detail(course_id: str, request: Request) -> Dict[str, Any]:
     user = get_current_user(request)
     return _assert_course_access(database.get_course(course_id), user)
+
+
+class PlaylistGenerateRequest(BaseModel):
+    url: str = Field(..., min_length=5, max_length=500)
+    target_module_minutes: int = Field(default=30, ge=10, le=120)
+    break_minutes: int = Field(default=5, ge=0, le=30)
+
+
+@app.post("/api/courses/generate-playlist")
+async def generate_playlist_course(req: PlaylistGenerateRequest, request: Request) -> Dict[str, Any]:
+    user = get_current_user(request)
+    playlist_id = extract_playlist_id(req.url)
+    if not playlist_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid YouTube playlist URL containing list=...",
+        )
+    playlist_meta = await fetch_youtube_playlist(playlist_id)
+    if not playlist_meta["videos"]:
+        raise HTTPException(
+            status_code=404,
+            detail="Could not load videos from this playlist. Make sure the playlist is public.",
+        )
+    course = build_course_from_playlist(
+        playlist_id,
+        playlist_meta,
+        target_module_minutes=req.target_module_minutes,
+        break_minutes=req.break_minutes,
+    )
+    owner_id = user["id"] if user else None
+    course["owner_id"] = owner_id
+    database.save_course(course, owner_id=owner_id)
+    return course
 
 
 @app.post("/api/courses/generate")

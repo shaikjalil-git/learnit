@@ -343,14 +343,34 @@
             Paste any YouTube video. Get custom modules, parts, study breaks, an adaptive placement test, timestamped notes, and quizzes — zero paywalls.
           </p>
 
-          <!-- Generator Form -->
+          <!-- Generator Form (Single Video + Dedicated Playlist Path Panel) -->
           <form id="hero-input" onsubmit="handleGenerate(event)" class="hero-stagger-4 surface-card border-2 border-black rounded-2xl p-4 sm:p-5 shadow-hard-8 space-y-3.5 max-w-2xl">
+            <!-- Source Tabs -->
+            <div class="inline-flex border-2 border-black rounded-[10px] overflow-hidden muted-card text-xs font-bold">
+              <button
+                type="button"
+                id="src-video-btn"
+                onclick="setSourceType('video')"
+                class="px-3.5 py-1.5 cursor-pointer nb-btn-accent transition"
+              >
+                ▶ Single Video
+              </button>
+              <button
+                type="button"
+                id="src-playlist-btn"
+                onclick="setSourceType('playlist')"
+                class="px-3.5 py-1.5 cursor-pointer border-l-2 border-black transition"
+              >
+                📚 Playlist Path
+              </button>
+            </div>
+
             <div class="flex flex-col sm:flex-row gap-3">
               <input
                 id="youtube-url-input"
                 type="text"
                 required
-                placeholder="Paste YouTube URL (e.g. https://www.youtube.com/watch?v=...)"
+                placeholder="Paste YouTube video URL (e.g. https://www.youtube.com/watch?v=...)"
                 class="flex-1 bg-white border-2 border-black rounded-[10px] px-4 py-3 text-sm font-medium focus:outline-none"
               />
               <button
@@ -362,8 +382,8 @@
               </button>
             </div>
 
-            <!-- AUTO / Manual Toggle & Partitioning Controls -->
-            <div class="flex flex-wrap items-center gap-3 pt-3 border-t-2 border-black/15 text-xs font-bold">
+            <!-- Single Video Controls: AUTO / Manual -->
+            <div id="video-controls-bar" class="flex flex-wrap items-center gap-3 pt-3 border-t-2 border-black/15 text-xs font-bold">
               <div class="inline-flex border-2 border-black rounded-[10px] overflow-hidden muted-card">
                 <button
                   type="button"
@@ -407,6 +427,21 @@
                 <button type="button" onclick="fillExample('https://www.youtube.com/watch?v=8jLOx1hD3_o')" class="underline hover:opacity-70 cursor-pointer">C++</button>
               </div>
             </div>
+
+            <!-- Playlist Path Controls -->
+            <div id="playlist-controls-bar" class="hidden flex flex-wrap items-center gap-3 pt-3 border-t-2 border-black/15 text-xs font-bold">
+              <span class="text-[11px] font-medium text-muted">
+                Groups playlist videos by time with study breaks between batches:
+              </span>
+              <label class="flex items-center gap-1.5">
+                Min / Batch
+                <input id="pl-target-min" type="number" min="10" max="120" value="30" class="w-16 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+              </label>
+              <label class="flex items-center gap-1.5">
+                Break (m)
+                <input id="pl-break-min" type="number" min="0" max="30" value="5" class="w-14 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+              </label>
+            </div>
             <p id="generate-error" class="hidden text-red-500 text-xs font-bold"></p>
           </form>
         </div>
@@ -423,36 +458,16 @@
           </div>
 
           <div id="hero-mockup" class="surface-card border-2 border-black rounded-2xl shadow-hard-12 overflow-hidden animate-float">
-            <div class="bg-black px-4 py-3 flex items-center gap-2 border-b-2 border-black">
-              <span class="w-3 h-3 rounded-full bg-[#ff5f57]"></span>
-              <span class="w-3 h-3 rounded-full bg-[#febc2e]"></span>
-              <span class="w-3 h-3 rounded-full bg-[#28c840]"></span>
-              <span class="ml-2 text-xs text-white/70 font-mono">learnit.local/player</span>
+            <div class="bg-black px-4 py-3 flex items-center justify-between border-b-2 border-black">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-[#ff5f57]"></span>
+                <span class="w-3 h-3 rounded-full bg-[#febc2e]"></span>
+                <span class="w-3 h-3 rounded-full bg-[#28c840]"></span>
+              </div>
+              <span class="text-xs text-white/75 font-mono uppercase tracking-wider">Jump Back In</span>
             </div>
-            <div class="p-5 space-y-4">
-              <div class="flex items-center justify-between">
-                <span class="font-display font-extrabold text-xl">Python Mastery</span>
-                <span class="nb-btn-accent border-2 border-black px-2.5 py-0.5 rounded-full text-xs font-bold">FREE</span>
-              </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div class="sage-card border-2 border-black rounded-xl p-3.5">
-                  <p class="text-[11px] font-bold uppercase opacity-75">Time Saved</p>
-                  <p class="font-display text-2xl font-extrabold mt-1">1h 45m</p>
-                </div>
-                <div class="bg-[#171e19] text-white border-2 border-black rounded-xl p-3.5">
-                  <p class="text-[11px] font-bold uppercase text-[#b7c6c2]">Quiz Score</p>
-                  <p class="font-display text-2xl font-extrabold mt-1" style="color: var(--dominant);">94%</p>
-                </div>
-              </div>
-              <div class="muted-card border-2 border-black rounded-xl p-3.5 space-y-2">
-                <div class="flex items-center justify-between text-xs font-bold">
-                  <span>Module 1: Foundations</span>
-                  <span>75%</span>
-                </div>
-                <div class="w-full h-3 surface-card border-2 border-black rounded-full overflow-hidden">
-                  <div class="h-full w-3/4" style="background: var(--dominant);"></div>
-                </div>
-              </div>
+            <div id="recent-course-card" class="p-5 space-y-4">
+              <div class="text-sm text-muted py-6 text-center font-medium">Loading your recent course...</div>
             </div>
           </div>
         </div>
@@ -665,9 +680,9 @@
     <!-- INTERACTIVE HORIZONTAL JOURNEY MAP -->
     <div id="journey-map" class="surface-card border-2 border-black rounded-2xl p-4 shadow-hard-4 overflow-x-auto"></div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div id="player-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Left Sidebar -->
-      <aside class="lg:col-span-4 space-y-4">
+      <aside id="player-sidebar" class="lg:col-span-4 space-y-4">
         <!-- Amazing Progress HUD -->
         <div class="dominant-bg border-2 border-black rounded-2xl p-5 shadow-hard-8 space-y-4">
           <div>
@@ -717,11 +732,11 @@
       </aside>
 
       <!-- Main Cinema Stage + Tabs -->
-      <div class="lg:col-span-8 space-y-6">
+      <div id="player-main" class="lg:col-span-8 space-y-6">
         <div class="surface-card border-2 border-black rounded-2xl shadow-hard-8 overflow-hidden">
           <!-- Video Container (Hidden during Break Lounge) -->
-          <div id="video-stage" class="aspect-video bg-black border-b-2 border-black">
-            <iframe id="yt-iframe" class="w-full h-full" src="" frameborder="0" allowfullscreen></iframe>
+          <div id="video-stage" class="aspect-video bg-black border-b-2 border-black relative">
+            <iframe id="yt-iframe" class="w-full h-full" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
           </div>
 
           <!-- Break Lounge Stage (Shown when a Break is selected) -->
@@ -742,11 +757,13 @@
           </div>
 
           <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
+            <div class="min-w-0">
               <h1 id="lesson-title" class="font-display text-2xl font-extrabold"></h1>
               <p id="lesson-summary" class="text-sm text-muted mt-1"></p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button id="theater-btn" onclick="toggleTheaterMode()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Toggle Theater Mode">▭ Theater</button>
+              <button id="fullscreen-btn" onclick="toggleFullscreen()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Fullscreen">⛶ Full</button>
               <button onclick="navigateLesson(-1)" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Previous">←</button>
               <button id="complete-lesson-btn" onclick="toggleLessonComplete()" class="nb-btn nb-btn-accent px-4 py-2 text-sm font-bold cursor-pointer">
                 ✓ Mark Complete
@@ -859,6 +876,7 @@
     async function loadCourses() {
       const res = await fetch('/api/courses');
       const courses = await res.json();
+      renderRecentCourseCard(courses);
       document.getElementById('course-count').textContent = `${courses.length} Courses`;
       document.getElementById('courses-grid').innerHTML = courses.map(c => {
         const done = (c.progress?.completed_lessons?.length || 0) + (c.progress?.skipped_lessons?.length || 0);
@@ -885,7 +903,68 @@
       }).join('');
     }
 
+    function renderRecentCourseCard(courses) {
+      const el = document.getElementById('recent-course-card');
+      if (!el) return;
+      if (!courses || !courses.length) {
+        el.innerHTML = `
+          <div class="py-8 text-center space-y-3">
+            <p class="font-display text-xl font-extrabold">No course started yet</p>
+            <p class="text-xs text-muted">Paste any YouTube video or playlist link on the left to build your first interactive path.</p>
+          </div>
+        `;
+        return;
+      }
+      const recentId = localStorage.getItem('learnit_recent_course');
+      const c = courses.find(x => x.id === recentId) || courses[0];
+      const pct = c.mastery_pct ?? 0;
+      const done = c.done_count ?? ((c.progress?.completed_lessons?.length || 0) + (c.progress?.skipped_lessons?.length || 0));
+      const total = c.total_lessons ?? 0;
+      const mods = c.total_modules ?? 0;
+
+      el.innerHTML = `
+        <div class="relative aspect-video rounded-xl overflow-hidden border-2 border-black bg-black">
+          <img src="${c.thumbnail_url}" class="w-full h-full object-cover" />
+          <span class="absolute top-2 left-2 nb-btn-accent border-2 border-black px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase">
+            ${recentId === c.id ? 'Current Course' : 'Latest Course'}
+          </span>
+          <span class="absolute bottom-2 right-2 bg-black text-white px-2 py-0.5 rounded-[6px] text-xs font-mono font-bold">${c.duration_label}</span>
+        </div>
+        <div class="space-y-1">
+          <p class="text-[11px] font-bold uppercase text-muted">${escapeHtml(c.channel)}</p>
+          <h3 class="font-display font-extrabold text-xl leading-tight line-clamp-2">${escapeHtml(c.title)}</h3>
+        </div>
+        <div class="muted-card border-2 border-black rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span>${mods ? `${mods} Modules • ` : ''}${total ? `${done}/${total} Done` : `${done} Done`}</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="w-full h-3 surface-card border-2 border-black rounded-full overflow-hidden">
+            <div class="h-full transition-all duration-500" style="width:${pct}%; background: var(--dominant);"></div>
+          </div>
+        </div>
+        <button onclick="openCourse('${c.id}')" class="w-full nb-btn nb-btn-black bg-black text-white py-2.5 text-sm font-bold cursor-pointer">
+          ${done > 0 ? 'Resume Course →' : 'Start Learning →'}
+        </button>
+      `;
+    }
+
+    let sourceType = 'video';
     let genMode = 'auto';
+    let theaterMode = false;
+
+    function setSourceType(type) {
+      sourceType = type === 'playlist' ? 'playlist' : 'video';
+      const isPlaylist = sourceType === 'playlist';
+      document.getElementById('src-video-btn').classList.toggle('nb-btn-accent', !isPlaylist);
+      document.getElementById('src-playlist-btn').classList.toggle('nb-btn-accent', isPlaylist);
+      document.getElementById('video-controls-bar').classList.toggle('hidden', isPlaylist);
+      document.getElementById('playlist-controls-bar').classList.toggle('hidden', !isPlaylist);
+      document.getElementById('youtube-url-input').placeholder = isPlaylist
+        ? 'Paste YouTube playlist URL (e.g. https://www.youtube.com/playlist?list=...)'
+        : 'Paste YouTube video URL (e.g. https://www.youtube.com/watch?v=...)';
+      document.getElementById('generate-btn').textContent = isPlaylist ? 'Build Playlist Path →' : 'Generate Course →';
+    }
 
     function setGenMode(mode) {
       genMode = mode === 'manual' ? 'manual' : 'auto';
@@ -896,26 +975,66 @@
       document.getElementById('manual-mode-controls').classList.toggle('hidden', isAuto);
     }
 
+    function toggleTheaterMode() {
+      theaterMode = !theaterMode;
+      const main = document.getElementById('player-main');
+      const sidebar = document.getElementById('player-sidebar');
+      const btn = document.getElementById('theater-btn');
+      if (theaterMode) {
+        main.className = 'lg:col-span-12 order-1 space-y-6';
+        sidebar.className = 'lg:col-span-12 order-2 space-y-4';
+        btn.classList.add('nb-btn-accent');
+        btn.textContent = '▢ Default';
+      } else {
+        main.className = 'lg:col-span-8 space-y-6';
+        sidebar.className = 'lg:col-span-4 space-y-4';
+        btn.classList.remove('nb-btn-accent');
+        btn.textContent = '▭ Theater';
+      }
+    }
+
+    function toggleFullscreen() {
+      const stage = document.getElementById('video-stage');
+      if (!stage) return;
+      if (!document.fullscreenElement) {
+        (stage.requestFullscreen || stage.webkitRequestFullscreen || stage.msRequestFullscreen)?.call(stage);
+      } else {
+        (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen)?.call(document);
+      }
+    }
+
     function fillExample(url) { document.getElementById('youtube-url-input').value = url; }
 
     async function handleGenerate(e) {
       e.preventDefault();
       const btn = document.getElementById('generate-btn');
       const errEl = document.getElementById('generate-error');
+      const urlVal = document.getElementById('youtube-url-input').value.trim();
       errEl.classList.add('hidden');
       btn.disabled = true;
-      btn.textContent = genMode === 'auto' ? 'AI Structuring...' : 'Generating...';
+
+      const isPlaylist = sourceType === 'playlist' || /[?&]list=/.test(urlVal) || urlVal.includes('/playlist');
+      btn.textContent = isPlaylist ? 'Building Playlist Path...' : (genMode === 'auto' ? 'AI Structuring...' : 'Generating...');
+
       try {
-        const payload = {
-          url: document.getElementById('youtube-url-input').value.trim(),
-          mode: genMode,
-        };
-        if (genMode === 'manual') {
-          payload.num_modules = parseInt(document.getElementById('gen-modules').value) || 2;
-          payload.num_parts = parseInt(document.getElementById('gen-parts').value) || 4;
-          payload.break_minutes = parseInt(document.getElementById('gen-break').value) || 0;
+        let endpoint = '/api/courses/generate';
+        let payload;
+        if (isPlaylist) {
+          endpoint = '/api/courses/generate-playlist';
+          payload = {
+            url: urlVal,
+            target_module_minutes: parseInt(document.getElementById('pl-target-min').value) || 30,
+            break_minutes: parseInt(document.getElementById('pl-break-min').value) || 5,
+          };
+        } else {
+          payload = { url: urlVal, mode: genMode };
+          if (genMode === 'manual') {
+            payload.num_modules = parseInt(document.getElementById('gen-modules').value) || 2;
+            payload.num_parts = parseInt(document.getElementById('gen-parts').value) || 4;
+            payload.break_minutes = parseInt(document.getElementById('gen-break').value) || 0;
+          }
         }
-        const res = await fetch('/api/courses/generate', {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -930,7 +1049,7 @@
         errEl.classList.remove('hidden');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Generate Course →';
+        btn.textContent = sourceType === 'playlist' ? 'Build Playlist Path →' : 'Generate Course →';
       }
     }
 
@@ -949,6 +1068,7 @@
     }
 
     async function openCourse(id) {
+      localStorage.setItem('learnit_recent_course', id);
       const res = await fetch(`/api/courses/${id}`);
       currentCourse = await res.json();
       document.getElementById('home-view').classList.add('hidden');
@@ -1121,7 +1241,8 @@
     }
 
     function seekVideo(sec, autoplay = true) {
-      document.getElementById('yt-iframe').src = `https://www.youtube.com/embed/${currentCourse.youtube_id}?start=${Math.max(0, Math.floor(sec))}&autoplay=${autoplay ? 1 : 0}&rel=0`;
+      const vid = (currentLesson && currentLesson.youtube_id) || currentCourse.youtube_id;
+      document.getElementById('yt-iframe').src = `https://www.youtube.com/embed/${vid}?start=${Math.max(0, Math.floor(sec))}&autoplay=${autoplay ? 1 : 0}&rel=0`;
     }
 
     function startBreakTimer() {

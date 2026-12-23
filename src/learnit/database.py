@@ -93,7 +93,7 @@ def list_courses(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
         if user_id:
             rows = conn.execute(
                 """
-                SELECT id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, progress_json, created_at
+                SELECT id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, data_json, progress_json, created_at
                 FROM courses
                 WHERE owner_id IS NULL OR owner_id = ?
                 ORDER BY created_at DESC
@@ -103,7 +103,7 @@ def list_courses(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
         else:
             rows = conn.execute(
                 """
-                SELECT id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, progress_json, created_at
+                SELECT id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, data_json, progress_json, created_at
                 FROM courses
                 WHERE owner_id IS NULL
                 ORDER BY created_at DESC
@@ -112,6 +112,13 @@ def list_courses(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     result = []
     for r in rows:
         progress = json.loads(r["progress_json"])
+        data = json.loads(r["data_json"])
+        modules = data.get("modules", [])
+        all_lessons = [l for m in modules for l in m.get("lessons", [])]
+        done_ids = set(progress.get("completed_lessons", [])) | set(progress.get("skipped_lessons", []))
+        done_count = sum(1 for l in all_lessons if l.get("id") in done_ids)
+        total_lessons = len(all_lessons)
+        mastery_pct = round((done_count / total_lessons) * 100) if total_lessons else 0
         result.append(
             {
                 "id": r["id"],
@@ -122,6 +129,10 @@ def list_courses(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
                 "thumbnail_url": r["thumbnail_url"],
                 "duration_label": r["duration_label"],
                 "description": r["description"],
+                "total_modules": len(modules),
+                "total_lessons": total_lessons,
+                "done_count": done_count,
+                "mastery_pct": mastery_pct,
                 "progress": progress,
                 "created_at": r["created_at"],
             }

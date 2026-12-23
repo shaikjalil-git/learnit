@@ -29,6 +29,222 @@ STOPWORDS = {
 }
 
 
+def extract_playlist_id(url: str) -> Optional[str]:
+    """Extract YouTube playlist ID (list=...) from playlist or watch URLs."""
+    raw = url.strip()
+    if re.fullmatch(r"(PL|UU|OL|RD|FL)[0-9A-Za-z_-]{10,}", raw):
+        return raw
+    parsed = urlparse(raw)
+    host = (parsed.netloc or "").lower().removeprefix("www.")
+    if host in {"youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"}:
+        list_id = parse_qs(parsed.query).get("list", [""])[0]
+        if list_id and re.fullmatch(r"[0-9A-Za-z_-]{10,}", list_id):
+            return list_id
+    return None
+
+
+def _parse_duration_text(text: str) -> int:
+    """Parse duration strings like '12:34' or '1:02:15' into seconds."""
+    if not text:
+        return 0
+    cleaned = text.strip()
+    if re.fullmatch(r"\d+(?::\d{1,2}){1,2}", cleaned):
+        return _parse_timestamp_str(cleaned)
+    return 0
+
+
+def _walk_json(obj: Any):
+    """Yield every dict inside a nested JSON structure."""
+    if isinstance(obj, dict):
+        yield obj
+        for v in obj.values():
+            yield from _walk_json(v)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _walk_json(item)
+
+
+async def fetch_youtube_playlist(playlist_id: str, max_videos: int = 30) -> Dict[str, Any]:
+    """Fetch playlist title, channel, and video list directly from YouTube (no API key required)."""
+    playlist_url = f"https://www.youtube.com/playlist?list={playlist_id}"
+    title = f"YouTube Playlist ({playlist_id})"
+    channel = "YouTube Creator"
+    videos: List[Dict[str, Any]] = []
+    seen_ids = set()
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.get(
+                playlist_url,
+                headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9"},
+            )
+            if resp.status_code == 200:
+                html = resp.text
+                m = re.search(r"var ytInitialData = (\{.*?\});</script>", html)
+                if m:
+                    data = json.loads(m.group(1))
+                    meta = data.get("metadata", {}).get("playlistMetadataRenderer", {})
+                    if meta.get("title"):
+                        title = meta["title"].strip()
+
+                    for node in _walk_json(data):
+                        if "playlistVideoRenderer" in node:
+                            v = node["playlistVideoRenderer"]
+                            vid = v.get("videoId", "")
+                            if not vid or vid in seen_ids or not re.fullmatch(r"[0-9A-Za-z_-]{11}", vid):
+                                continue
+                            seen_ids.add(vid)
+                            runs = v.get("title", {}).get("runs", [])
+                            v_title = (
+                                runs[0].get("text", "")
+                                if runs
+                                else v.get("title", {}).get("simpleText", f"Video {len(videos) + 1}")
+                            )
+                            dur_sec = int(v.get("lengthSeconds") or 0)
+                            if not dur_sec:
+                                dur_sec = _parse_duration_text(
+                                    v.get("lengthText", {}).get("simpleText", "")
+                                )
+                            owner_runs = v.get("shortBylineText", {}).get("runs", [])
+                            if owner_runs and channel == "YouTube Creator":
+                                channel = owner_runs[0].get("text", channel)
+                            videos.append(
+                                {
+                                    "video_id": vid,
+                                    "title": v_title.strip() or f"Video {len(videos) + 1}",
+                                    "duration_sec": dur_sec if dur_sec > 0 else 480,
+                                    "thumbnail_url": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                                }
+                            )
+                            if len(videos) >= max_videos:
+                                break
+    except Exception:
+        pass
+
+    return {
+        "playlist_id": playlist_id,
+        "title": title,
+        "channel": channel,
+        "videos": videos,
+    }
+
+
+def build_course_from_playlist(
+    playlist_id: str,
+    playlist_meta: Dict[str, Any],
+    target_module_minutes: int = 30,
+    break_minutes: int = 5,
+) -> Dict[str, Any]:
+    """Group playlist videos into timed modules with study breaks between them."""
+    videos = playlist_meta.get("videos", [])
+    course_id = f"pl-{playlist_id[:12]}-{uuid.uuid4().hex[:6]}"
+    first_vid = videos[0]["video_id"] if videos else "dQw4w9WgXcQ"
+    total_sec = sum(v["duration_sec"] for v in videos)
+    target_sec = max(600, min(7200, target_module_minutes * 60))
+
+    modules: List[Dict[str, Any]] = []
+    bucket: List[Dict[str, Any]] = []
+    bucket_sec = 0
+
+    def _flush_module(items: List[Dict[str, Any]], idx: int, add_break: bool) -> None:
+        if not items:
+            return
+        start_name = re.sub(r"^\d+[\.\)\-\s]+", "", items[0]["title"]).strip()[:28]
+        end_name = re.sub(r"^\d+[\.\)\-\s]+", "", items[-1]["title"]).strip()[:28]
+        mod_title = (
+            f"{start_name} → {end_name}"
+            if len(items) > 1 and start_name.lower() != end_name.lower()
+            else start_name
+        )
+        mod_lessons = list(items)
+        if add_break and break_minutes > 0:
+            mod_lessons.append(
+                {
+                    "id": f"brk-{idx}",
+                    "type": "break",
+                    "title": f"☕ {break_minutes}m Study Break",
+                    "start_sec": 0,
+                    "end_sec": 0,
+                    "duration": f"{break_minutes}m",
+                    "summary": "Pause after this batch of videos, hydrate, and let the material sink in.",
+                    "notes": [],
+                    "quiz": [],
+                }
+            )
+        modules.append(
+            {
+                "id": f"m-{idx}",
+                "title": f"Module {idx}: {mod_title}",
+                "lessons": mod_lessons,
+            }
+        )
+
+    for i, v in enumerate(videos):
+        dur_min = max(1, round(v["duration_sec"] / 60))
+        lesson = {
+            "id": f"l-{i+1}",
+            "type": "lesson",
+            "youtube_id": v["video_id"],
+            "title": v["title"],
+            "start_sec": 0,
+            "end_sec": v["duration_sec"],
+            "duration": f"{dur_min}m",
+            "summary": f"Playlist video {i + 1} of {len(videos)}: {v['title']}.",
+            "notes": [
+                {
+                    "timestamp": 0,
+                    "label": "00:00",
+                    "text": f"Watch '{v['title']}' and jot down key concepts in your personal scratchpad.",
+                }
+            ],
+            "quiz": _build_quiz_for_segment(v["title"], [v["title"]], 0),
+        }
+        if bucket and (bucket_sec + v["duration_sec"] > target_sec or len(bucket) >= 4):
+            _flush_module(bucket, len(modules) + 1, add_break=True)
+            bucket = []
+            bucket_sec = 0
+        bucket.append(lesson)
+        bucket_sec += v["duration_sec"]
+
+    if bucket:
+        _flush_module(bucket, len(modules) + 1, add_break=False)
+
+    placement_test = [
+        {
+            "id": f"pt-{idx+1}",
+            "question": f"Are you already comfortable with: {v['title']}?",
+            "options": [
+                "Yes — I already know this well (skip video)",
+                "Somewhat — I'd like a quick review",
+                "No — teach me from scratch",
+            ],
+            "correct_index": 0,
+            "unlocks_lesson_ids": [f"l-{idx+1}"],
+            "explanation": f"If you already mastered '{v['title']}', we'll skip it to save you time.",
+        }
+        for idx, v in enumerate(videos[:3])
+    ]
+
+    return {
+        "id": course_id,
+        "title": playlist_meta["title"],
+        "channel": playlist_meta["channel"],
+        "youtube_id": first_vid,
+        "thumbnail_url": f"https://i.ytimg.com/vi/{first_vid}/hqdefault.jpg",
+        "duration_label": format_timestamp(total_sec),
+        "description": f"Playlist path built from {len(videos)} videos by {playlist_meta['channel']}, grouped into ~{target_module_minutes}m modules with study breaks.",
+        "modules": modules,
+        "placement_test": placement_test,
+        "progress": {
+            "completed_lessons": [],
+            "skipped_lessons": [],
+            "quiz_scores": {},
+            "placement_completed": False,
+            "daily_minutes": target_module_minutes,
+        },
+    }
+
+
 def extract_youtube_id(url: str) -> Optional[str]:
     """Extract 11-char YouTube video ID strictly from YouTube URLs or bare IDs."""
     raw = url.strip()
