@@ -4,7 +4,7 @@
 
 **Turn any YouTube video into a structured, interactive course — 100% free forever, zero paywalls.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/your-org/learnit/ci.yml?label=CI&style=flat-square)](.github/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/shaikjalil-git/learnit/ci.yml?label=CI&style=flat-square)](.github/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg?style=flat-square)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?style=flat-square)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-ffe17c.svg?style=flat-square)](LICENSE)
