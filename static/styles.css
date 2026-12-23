@@ -1,0 +1,426 @@
+:root {
+  --dominant: #ffe17c;
+  --sage: #b7c6c2;
+  --charcoal: #171e19;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  font-family: 'Satoshi', sans-serif;
+  font-weight: 500;
+  color: #000000;
+  background-color: #ffffff;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: 'Cabinet Grotesk', sans-serif;
+  letter-spacing: -0.03em;
+}
+
+/* Scroll Progress Bar */
+#scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 4px;
+  width: 0%;
+  background: #000000;
+  z-index: 70;
+  transition: width 0.08s linear;
+}
+
+/* Neo-Brutalist Surfaces (Light Mode) */
+.dot-pattern {
+  background-color: var(--dominant);
+  background-image: radial-gradient(rgba(0, 0, 0, 0.12) 1.5px, transparent 1.5px);
+  background-size: 28px 28px;
+  transition: background-color 0.25s ease;
+}
+
+.dominant-bg {
+  background-color: var(--dominant);
+  color: #000000;
+  transition: background-color 0.25s ease;
+}
+
+.surface-card {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.muted-card {
+  background-color: #f4f4f5;
+  color: #000000;
+}
+
+.sage-card {
+  background-color: var(--sage);
+  color: #000000;
+}
+
+.text-muted {
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.shadow-hard-4 { box-shadow: 4px 4px 0px 0px #000000; }
+.shadow-hard-8 { box-shadow: 8px 8px 0px 0px #000000; }
+.shadow-hard-12 { box-shadow: 12px 12px 0px 0px #000000; }
+
+.nb-btn {
+  border: 2px solid #000000;
+  border-radius: 12px;
+  box-shadow: 4px 4px 0px 0px #000000;
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              background-color 0.2s ease;
+}
+.nb-btn:hover {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0px 0px #000000;
+}
+.nb-btn:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0px 0px 0px 0px #000000;
+}
+
+.nb-btn-lg {
+  border: 2px solid #000000;
+  border-radius: 12px;
+  box-shadow: 8px 8px 0px 0px #000000;
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              box-shadow 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.nb-btn-lg:hover {
+  transform: translate(4px, 4px);
+  box-shadow: 4px 4px 0px 0px #000000;
+}
+
+.nb-btn-accent {
+  background-color: var(--dominant);
+  color: #000000;
+}
+
+.nb-btn-white {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.nb-btn-black {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+.text-stroke-black {
+  -webkit-text-stroke: 2px #000000;
+  color: transparent;
+}
+
+/* Animations */
+@keyframes marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 30s linear infinite;
+}
+.marquee-wrap:hover .animate-marquee {
+  animation-play-state: paused;
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-8px); }
+}
+.animate-float {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+@keyframes heroFadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.hero-stagger-1 { animation: heroFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.hero-stagger-2 { opacity: 0; animation: heroFadeUp 0.55s 0.08s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.hero-stagger-3 { opacity: 0; animation: heroFadeUp 0.55s 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.hero-stagger-4 { opacity: 0; animation: heroFadeUp 0.55s 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes modalPop {
+  from { opacity: 0; transform: scale(0.94) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.modal-pop {
+  animation: modalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.2); }
+  50% { transform: scale(1.06); box-shadow: 0 0 0 18px rgba(0, 0, 0, 0); }
+}
+.animate-breathe {
+  animation: breathe 4s ease-in-out infinite;
+}
+
+.card-lift {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card-lift:hover {
+  transform: translateY(-4px);
+}
+
+#hero-mockup {
+  transition: transform 0.16s ease-out;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* =================================================================
+   TRUE BLACK DARK MODE — zero white leaks on ANY page or element
+   Applied to <html> (documentElement) AND <body> to defeat Tailwind
+   ================================================================= */
+html.dark-ui,
+html.dark-ui body,
+html.dark-ui main,
+html.dark-ui section.bg-white,
+html.dark-ui .bg-white {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+html.dark-ui #scroll-progress {
+  background: var(--dominant) !important;
+}
+
+html.dark-ui header,
+html.dark-ui .mobile-nav {
+  background-color: #050505 !important;
+  color: #ffffff !important;
+  border-color: var(--dominant) !important;
+}
+
+html.dark-ui .dot-pattern {
+  background-color: #000000 !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1.5px, transparent 1.5px) !important;
+  color: #ffffff !important;
+  border-color: #27272a !important;
+}
+
+html.dark-ui .dominant-bg {
+  background-color: #09090b !important;
+  color: #ffffff !important;
+  border-color: var(--dominant) !important;
+}
+
+html.dark-ui .surface-card {
+  background-color: #0c0c0f !important;
+  color: #ffffff !important;
+  border-color: #27272a !important;
+}
+
+html.dark-ui .muted-card {
+  background-color: #141418 !important;
+  color: #e4e4e7 !important;
+  border-color: #2e2e34 !important;
+}
+
+html.dark-ui .sage-card {
+  background-color: #101917 !important;
+  color: #e2ebe8 !important;
+  border-color: #2b3f3a !important;
+}
+
+html.dark-ui .nb-btn-accent {
+  background-color: var(--dominant) !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+}
+
+html.dark-ui .nb-btn-white {
+  background-color: #18181b !important;
+  color: #ffffff !important;
+  border-color: #3f3f46 !important;
+}
+
+html.dark-ui .nb-btn-black {
+  background-color: var(--dominant) !important;
+  color: #000000 !important;
+  border-color: var(--dominant) !important;
+}
+
+html.dark-ui .nb-btn {
+  border-color: #3f3f46 !important;
+  box-shadow: 4px 4px 0px 0px var(--dominant) !important;
+}
+html.dark-ui .nb-btn:hover {
+  box-shadow: 1px 1px 0px 0px var(--dominant) !important;
+}
+
+html.dark-ui .nb-btn-lg {
+  border-color: var(--dominant) !important;
+  box-shadow: 8px 8px 0px 0px var(--dominant) !important;
+}
+html.dark-ui .nb-btn-lg:hover {
+  box-shadow: 4px 4px 0px 0px var(--dominant) !important;
+}
+
+html.dark-ui .shadow-hard-4 { box-shadow: 4px 4px 0px 0px var(--dominant) !important; }
+html.dark-ui .shadow-hard-8 { box-shadow: 8px 8px 0px 0px var(--dominant) !important; }
+html.dark-ui .shadow-hard-12 { box-shadow: 12px 12px 0px 0px var(--dominant) !important; }
+
+html.dark-ui .text-stroke-black {
+  -webkit-text-stroke: 2px var(--dominant) !important;
+  color: transparent !important;
+}
+
+html.dark-ui .text-muted {
+  color: #a1a1aa !important;
+}
+
+html.dark-ui .text-black {
+  color: #ffffff !important;
+}
+
+html.dark-ui .border-black {
+  border-color: #2e2e36 !important;
+}
+
+html.dark-ui input,
+html.dark-ui textarea,
+html.dark-ui select {
+  background-color: #141418 !important;
+  color: #ffffff !important;
+  border-color: #3f3f46 !important;
+}
+html.dark-ui input::placeholder,
+html.dark-ui textarea::placeholder {
+  color: #71717a !important;
+}
+
+html.dark-ui .nav-pill {
+  color: #ffffff !important;
+}
+html.dark-ui .nav-pill.active-nav {
+  background-color: var(--dominant) !important;
+  color: #000000 !important;
+  border-color: var(--dominant) !important;
+}
+
+html.dark-ui footer {
+  background-color: #050505 !important;
+  border-top: 2px solid #27272a !important;
+}
+
+/* =================================================================
+   SLEEK CUSTOM SCROLLBARS (Light & Dark — zero ugly white bars!)
+   ================================================================= */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.28) transparent;
+}
+html.dark-ui * {
+  scrollbar-color: rgba(255, 255, 255, 0.22) #050505;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.45);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html.dark-ui ::-webkit-scrollbar-track {
+  background: #050505;
+}
+html.dark-ui ::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 999px;
+  border: 2px solid #050505;
+}
+html.dark-ui ::-webkit-scrollbar-thumb:hover {
+  background: var(--dominant);
+  border: 2px solid #050505;
+}
+
+/* Custom Curriculum Path Scroll Container */
+.path-scroll {
+  padding: 4px 14px 14px 4px;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 16px, #000 calc(100% - 20px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16px, #000 calc(100% - 20px), transparent 100%);
+}
+
+/* Custom LearnIt Video Player Controls */
+.lp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.lp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--dominant);
+  border: 2px solid #000000;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s ease;
+}
+.lp-range::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+.lp-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--dominant);
+  border: 2px solid #000000;
+}
+
+#video-stage:hover .lp-controls,
+#video-stage.is-paused .lp-controls,
+#video-stage:focus-within .lp-controls {
+  opacity: 1;
+  transform: translateY(0);
+}
+.lp-controls {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+@media (hover: none) {
+  .lp-controls {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+

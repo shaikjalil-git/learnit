@@ -120,6 +120,27 @@ def serve_home() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/courses")
+def serve_courses_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "courses.html")
+
+
+@app.get("/features")
+def serve_features_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "features.html")
+
+
+@app.get("/how-it-works")
+def serve_how_it_works_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "how-it-works.html")
+
+
+@app.get("/player")
+@app.get("/player/{course_id}")
+def serve_player_page(course_id: Optional[str] = None) -> FileResponse:
+    return FileResponse(STATIC_DIR / "player.html")
+
+
 @app.post("/api/auth/register")
 def register(req: RegisterRequest, response: Response) -> Dict[str, Any]:
     if "@" not in req.email or "." not in req.email.split("@")[-1]:

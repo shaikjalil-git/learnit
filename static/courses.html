@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Courses — LearnIt</title>
+  <script>
+    if (localStorage.getItem('learnit_dark_ui') === '1') {
+      document.documentElement.classList.add('dark-ui');
+    }
+    document.documentElement.style.setProperty('--dominant', localStorage.getItem('learnit_dominant') || '#ffe17c');
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@400,500,700,800&f[]=satoshi@400,500,700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Cabinet Grotesk"', 'sans-serif'],
+            sans: ['"Satoshi"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="antialiased selection:bg-[#ffe17c] selection:text-black">
+  <div id="site-header"></div>
+
+  <main class="pt-32 md:pt-20 min-h-screen bg-white">
+    <section class="dot-pattern border-b-2 border-black py-12">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="space-y-2">
+          <span class="inline-block surface-card border-2 border-black px-3 py-1 rounded-full text-xs font-bold shadow-hard-4">YOUR LIBRARY</span>
+          <h1 class="font-display text-5xl sm:text-6xl font-extrabold">My Courses</h1>
+          <p class="text-sm sm:text-base text-muted">Pick up any half-done course right where you left off — all saved paths live here.</p>
+        </div>
+        <a href="/" class="nb-btn nb-btn-black px-5 py-2.5 text-sm font-bold no-underline self-start sm:self-auto">
+          + New Course / Playlist
+        </a>
+      </div>
+    </section>
+
+    <section class="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      <!-- Stats Strip -->
+      <div id="library-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+
+      <!-- Half-done / Active Courses -->
+      <div id="in-progress-section" class="hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-2xl sm:text-3xl font-extrabold">🔥 Continue Learning</h2>
+          <span id="in-progress-count" class="nb-btn-accent border-2 border-black px-3 py-0.5 rounded-full text-xs font-bold"></span>
+        </div>
+        <div id="in-progress-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+      </div>
+
+      <!-- Filters + All Courses -->
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-black/15 pb-4">
+          <div class="inline-flex border-2 border-black rounded-[10px] overflow-hidden muted-card text-xs font-bold">
+            <button type="button" id="filter-all" onclick="setCourseFilter('all')" class="px-4 py-2 cursor-pointer nb-btn-accent">All</button>
+            <button type="button" id="filter-in_progress" onclick="setCourseFilter('in_progress')" class="px-4 py-2 cursor-pointer border-l-2 border-black">In Progress</button>
+            <button type="button" id="filter-completed" onclick="setCourseFilter('completed')" class="px-4 py-2 cursor-pointer border-l-2 border-black">Completed</button>
+            <button type="button" id="filter-not_started" onclick="setCourseFilter('not_started')" class="px-4 py-2 cursor-pointer border-l-2 border-black">Not Started</button>
+          </div>
+          <span id="course-count" class="nb-btn-accent border-2 border-black px-3 py-1 rounded-full text-xs font-bold"></span>
+        </div>
+        <div id="courses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="col-span-full text-center py-12 text-muted font-bold">Loading your courses...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="/static/common.js"></script>
+  <script>
+    let allCoursesCache = [];
+    let courseFilter = 'all';
+
+    function setCourseFilter(filter) {
+      courseFilter = filter;
+      ['all', 'in_progress', 'completed', 'not_started'].forEach((f) => {
+        const btn = document.getElementById(`filter-${f}`);
+        if (btn) btn.classList.toggle('nb-btn-accent', f === filter);
+      });
+      renderCoursesPage();
+    }
+
+    function renderCoursesPage() {
+      const recentId = localStorage.getItem('learnit_recent_course');
+      const courses = [...allCoursesCache].sort((a, b) => {
+        const aScore = (a.id === recentId ? 4 : 0) + (a.mastery_pct > 0 && a.mastery_pct < 100 ? 2 : 0);
+        const bScore = (b.id === recentId ? 4 : 0) + (b.mastery_pct > 0 && b.mastery_pct < 100 ? 2 : 0);
+        return bScore - aScore;
+      });
+
+      const inProgCount = courses.filter((c) => c.mastery_pct > 0 && c.mastery_pct < 100).length;
+      const doneCount = courses.filter((c) => c.total_lessons > 0 && c.mastery_pct === 100).length;
+      const totalPartsDone = courses.reduce((acc, c) => acc + (c.done_count || 0), 0);
+
+      document.getElementById('library-stats').innerHTML = `
+        <div class="surface-card border-2 border-black rounded-2xl p-4 shadow-hard-4">
+          <p class="text-[11px] font-bold uppercase text-muted">Total Courses</p>
+          <p class="font-display text-3xl font-extrabold mt-1">${courses.length}</p>
+        </div>
+        <div class="dominant-bg border-2 border-black rounded-2xl p-4 shadow-hard-4">
+          <p class="text-[11px] font-bold uppercase opacity-75">In Progress</p>
+          <p class="font-display text-3xl font-extrabold mt-1">${inProgCount}</p>
+        </div>
+        <div class="sage-card border-2 border-black rounded-2xl p-4 shadow-hard-4">
+          <p class="text-[11px] font-bold uppercase opacity-75">Completed</p>
+          <p class="font-display text-3xl font-extrabold mt-1">${doneCount}</p>
+        </div>
+        <div class="surface-card border-2 border-black rounded-2xl p-4 shadow-hard-4">
+          <p class="text-[11px] font-bold uppercase text-muted">Parts Cleared</p>
+          <p class="font-display text-3xl font-extrabold mt-1">${totalPartsDone}</p>
+        </div>
+      `;
+
+      const continueList = courses.filter(
+        (c) => (c.mastery_pct > 0 && c.mastery_pct < 100) || (c.id === recentId && c.mastery_pct < 100)
+      );
+      const ipSection = document.getElementById('in-progress-section');
+      const ipGrid = document.getElementById('in-progress-grid');
+      ipSection.classList.toggle('hidden', continueList.length === 0);
+      document.getElementById('in-progress-count').textContent = `${continueList.length} Active`;
+      ipGrid.innerHTML = continueList.map((c) => buildCourseCardHtml(c, true)).join('');
+
+      const filtered = courses.filter((c) => {
+        if (courseFilter === 'in_progress') return c.mastery_pct > 0 && c.mastery_pct < 100;
+        if (courseFilter === 'completed') return c.total_lessons > 0 && c.mastery_pct === 100;
+        if (courseFilter === 'not_started') return !c.mastery_pct || c.mastery_pct === 0;
+        return true;
+      });
+
+      document.getElementById('course-count').textContent = `${filtered.length} Course${filtered.length === 1 ? '' : 's'}`;
+      const grid = document.getElementById('courses-grid');
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="col-span-full muted-card border-2 border-dashed border-gray-400 rounded-2xl p-12 text-center space-y-3">
+            <p class="font-display text-2xl font-extrabold">No courses in this view</p>
+            <p class="text-sm text-muted">Generate a YouTube course or playlist path from the Home page.</p>
+            <a href="/" class="inline-block nb-btn nb-btn-accent px-5 py-2.5 text-sm font-bold no-underline">Create Course →</a>
+          </div>`;
+      } else {
+        grid.innerHTML = filtered.map((c) => buildCourseCardHtml(c, false)).join('');
+      }
+    }
+
+    async function loadCourses() {
+      const res = await fetch('/api/courses');
+      allCoursesCache = await res.json();
+      renderCoursesPage();
+    }
+
+    window.refreshCoursesView = loadCourses;
+    window.onAuthChanged = loadCourses;
+    renderSharedShell('courses');
+    renderSharedFooter();
+    loadCourses();
+  </script>
+</body>
+</html>

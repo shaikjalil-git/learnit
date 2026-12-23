@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Course Player — LearnIt</title>
+  <script>
+    if (localStorage.getItem('learnit_dark_ui') === '1') {
+      document.documentElement.classList.add('dark-ui');
+    }
+    document.documentElement.style.setProperty('--dominant', localStorage.getItem('learnit_dominant') || '#ffe17c');
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@400,500,700,800&f[]=satoshi@400,500,700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Cabinet Grotesk"', 'sans-serif'],
+            sans: ['"Satoshi"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="antialiased selection:bg-[#ffe17c] selection:text-black">
+  <div id="site-header"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast-banner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[65] nb-btn nb-btn-black px-5 py-3 text-xs sm:text-sm font-bold shadow-hard-8 max-w-md text-center"></div>
+
+  <main class="pt-32 md:pt-24 pb-16 min-h-screen bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+      <!-- Top Breadcrumb Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="/courses" class="nb-btn nb-btn-white px-4 py-2 text-xs sm:text-sm font-bold no-underline">
+          ← Back to My Courses
+        </a>
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="px-3 py-1 rounded-full border-2 border-black surface-card">
+            🔒 Sequential Focus Lock: ON
+          </span>
+          <span id="course-total-badge" class="px-3 py-1 rounded-full border-2 border-black nb-btn-accent font-mono"></span>
+        </div>
+      </div>
+
+      <!-- Horizontal Journey Map -->
+      <div id="journey-map" class="surface-card border-2 border-black rounded-2xl p-4 shadow-hard-4 overflow-x-auto"></div>
+
+      <!-- Player Grid -->
+      <div id="player-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left Sidebar: Progress HUD + Skill Quest Path -->
+        <aside id="player-sidebar" class="lg:col-span-4 space-y-4">
+          <div class="dominant-bg border-2 border-black rounded-2xl p-5 shadow-hard-8 space-y-4">
+            <div>
+              <p id="player-channel" class="text-xs font-bold uppercase tracking-wider text-muted"></p>
+              <h2 id="player-course-title" class="font-display text-xl font-extrabold leading-tight mt-0.5"></h2>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="relative w-24 h-24 shrink-0">
+                <svg class="w-24 h-24 -rotate-90" viewBox="0 0 88 88">
+                  <circle cx="44" cy="44" r="36" fill="none" stroke="rgba(128,128,128,0.22)" stroke-width="9" />
+                  <circle id="player-progress-ring" cx="44" cy="44" r="36" fill="none" stroke="#10b981" stroke-width="9" stroke-linecap="round" stroke-dasharray="226.19" stroke-dashoffset="226.19" style="transition: stroke-dashoffset 0.7s cubic-bezier(0.16, 1, 0.3, 1);" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="player-progress-pct" class="font-display text-xl font-extrabold leading-none">0%</span>
+                  <span class="text-[9px] font-bold uppercase tracking-wider opacity-65 mt-0.5">Mastery</span>
+                </div>
+              </div>
+
+              <div class="flex-1 grid grid-cols-2 gap-2 text-xs font-bold">
+                <div class="surface-card border-2 border-black rounded-[10px] px-2.5 py-2">
+                  <span class="block text-[10px] text-muted uppercase">Done</span>
+                  <span id="stat-done" class="font-display text-base font-extrabold">0</span>
+                </div>
+                <div class="surface-card border-2 border-black rounded-[10px] px-2.5 py-2">
+                  <span class="block text-[10px] text-muted uppercase">Skipped</span>
+                  <span id="stat-skipped" class="font-display text-base font-extrabold">0</span>
+                </div>
+                <div class="col-span-2 surface-card border-2 border-black rounded-[10px] px-2.5 py-1.5 flex items-center justify-between">
+                  <span class="text-[10px] text-muted uppercase">XP Earned</span>
+                  <span id="stat-xp" class="font-display text-sm font-extrabold">0 XP</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <button type="button" onclick="openPlacementModal()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer">
+                ⚡ Placement Test
+              </button>
+              <button type="button" onclick="openStructureModal()" class="nb-btn nb-btn-black px-3 py-2 text-xs font-bold cursor-pointer">
+                ✎ Edit Modules
+              </button>
+            </div>
+          </div>
+
+          <div id="curriculum-tree" class="space-y-3 max-h-[65vh] overflow-y-auto pr-1"></div>
+        </aside>
+
+        <!-- Main Cinema Stage + Tabs -->
+        <div id="player-main" class="lg:col-span-8 space-y-6">
+          <div class="surface-card border-2 border-black rounded-2xl shadow-hard-8 overflow-hidden">
+            <!-- Bounded Video Stage -->
+            <div id="video-stage" class="aspect-video bg-black border-b-2 border-black relative">
+              <div id="yt-player" class="w-full h-full"></div>
+            </div>
+
+            <!-- Dedicated Break Lounge Stage -->
+            <div id="break-stage" class="hidden sage-card border-b-2 border-black p-8 sm:p-12 text-center space-y-6">
+              <div class="inline-flex items-center gap-2 nb-btn-accent border-2 border-black px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-hard-4">
+                ☕ Recharge & Focus Lounge
+              </div>
+              <div class="w-36 h-36 mx-auto rounded-full surface-card border-4 border-black flex flex-col items-center justify-center animate-breathe">
+                <span id="break-timer-display" class="font-display text-4xl font-extrabold tracking-tight">05:00</span>
+                <span class="text-[10px] font-bold uppercase text-muted">Breathe</span>
+              </div>
+              <p class="text-sm max-w-md mx-auto font-medium">Step back from the screen, stretch, and hydrate before unlocking the next module.</p>
+              <div class="flex flex-wrap justify-center gap-3">
+                <button type="button" onclick="startBreakTimer()" class="nb-btn nb-btn-accent px-5 py-2.5 text-sm font-bold cursor-pointer">▶ Start Timer</button>
+                <button type="button" onclick="stopBreakTimer()" class="nb-btn nb-btn-white px-4 py-2.5 text-sm font-bold cursor-pointer">❚❚ Pause</button>
+                <button type="button" onclick="completeCurrentAndCelebrate()" class="nb-btn nb-btn-black px-5 py-2.5 text-sm font-bold cursor-pointer">Finish Break →</button>
+              </div>
+            </div>
+
+            <!-- Part-Only Bounded Progress Bar -->
+            <div id="part-progress-bar-wrap" class="px-5 py-3 muted-card border-b-2 border-black space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                <span class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-[6px] border border-black nb-btn-accent text-[10px] uppercase">Clipped Part</span>
+                  <span id="part-elapsed-label" class="font-mono">00:00 / 00:00</span>
+                </span>
+                <span id="part-lock-label" class="text-[11px] text-muted">
+                  Next part unlocks once you complete this part
+                </span>
+              </div>
+              <div class="w-full h-2.5 surface-card border-2 border-black rounded-full overflow-hidden">
+                <div id="part-elapsed-fill" class="h-full transition-all duration-300" style="width: 0%; background: var(--dominant);"></div>
+              </div>
+            </div>
+
+            <!-- Title + Controls -->
+            <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="min-w-0">
+                <h1 id="lesson-title" class="font-display text-2xl font-extrabold leading-tight"></h1>
+                <p id="lesson-summary" class="text-sm text-muted mt-1"></p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" id="theater-btn" onclick="toggleTheaterMode()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Toggle Theater Mode">▭ Theater</button>
+                <button type="button" id="fullscreen-btn" onclick="toggleFullscreen()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Fullscreen">⛶ Full</button>
+                <button type="button" onclick="navigateLesson(-1)" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Previous">←</button>
+                <button type="button" id="complete-lesson-btn" onclick="handleCompleteClick()" class="nb-btn nb-btn-accent px-4 py-2 text-sm font-bold cursor-pointer">
+                  ✓ Mark Complete
+                </button>
+                <button type="button" onclick="navigateLesson(1)" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Next">→</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Tabs -->
+          <div class="surface-card border-2 border-black rounded-2xl shadow-hard-4 overflow-hidden">
+            <div class="flex border-b-2 border-black muted-card overflow-x-auto">
+              <button type="button" onclick="switchTab('notes')" id="tab-notes" class="px-5 py-3 text-sm font-bold border-r-2 border-black nb-btn-accent cursor-pointer shrink-0">Study Notes</button>
+              <button type="button" onclick="switchTab('quiz')" id="tab-quiz" class="px-5 py-3 text-sm font-bold border-r-2 border-black cursor-pointer shrink-0">Lesson Quiz</button>
+              <button type="button" onclick="switchTab('schedule')" id="tab-schedule" class="px-5 py-3 text-sm font-bold cursor-pointer shrink-0">Sprint Schedule</button>
+            </div>
+            <div id="panel-notes" class="p-5 space-y-4"></div>
+            <div id="panel-quiz" class="hidden p-5 space-y-4"></div>
+            <div id="panel-schedule" class="hidden p-5 space-y-5"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- CONGRATULATIONS / PART COMPLETION CELEBRATION MODAL -->
+  <div id="congrats-modal" class="hidden fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <canvas id="confetti-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-[81]"></canvas>
+    <div class="modal-pop relative z-[82] max-w-md w-full surface-card border-2 border-black rounded-3xl shadow-hard-12 p-7 text-center space-y-5">
+      <div class="w-20 h-20 mx-auto rounded-full nb-btn-accent border-4 border-black flex items-center justify-center text-4xl shadow-hard-4 animate-bounce">
+        🏆
+      </div>
+      <div class="space-y-1.5">
+        <span id="congrats-kicker" class="inline-block px-3 py-0.5 rounded-full border-2 border-black bg-emerald-500 text-white text-[11px] font-bold uppercase tracking-wider">
+          Part Completed!
+        </span>
+        <h2 id="congrats-heading" class="font-display text-4xl font-extrabold">Congratulations!</h2>
+        <p id="congrats-sub" class="text-sm text-muted"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs font-bold">
+        <div class="muted-card border-2 border-black rounded-xl p-3">
+          <span class="block text-[10px] uppercase text-muted">Reward</span>
+          <span id="congrats-xp" class="font-display text-xl font-extrabold">+50 XP</span>
+        </div>
+        <div class="dominant-bg border-2 border-black rounded-xl p-3">
+          <span class="block text-[10px] uppercase opacity-75">Mastery</span>
+          <span id="congrats-mastery" class="font-display text-xl font-extrabold">0%</span>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2.5 pt-1">
+        <button type="button" id="congrats-next-btn" onclick="goToNextAfterCongrats()" class="w-full nb-btn nb-btn-black py-3 text-sm font-bold cursor-pointer">
+          Unlock & Start Next Part →
+        </button>
+        <button type="button" onclick="closeCongratsModal()" class="w-full nb-btn nb-btn-white py-2.5 text-xs font-bold cursor-pointer">
+          Stay on This Part
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLACEMENT TEST MODAL -->
+  <div id="placement-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-pop max-w-xl w-full surface-card border-2 border-black rounded-2xl shadow-hard-12 p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-xs font-bold uppercase text-muted">Adaptive Diagnostic</span>
+          <h3 class="font-display text-2xl font-extrabold">2-Min Placement Test</h3>
+        </div>
+        <button type="button" onclick="closePlacementModal()" class="text-2xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <p class="text-xs text-muted">Topics you already know will be marked skipped and unlock later parts immediately.</p>
+      <div id="placement-questions" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1"></div>
+      <div class="flex justify-end gap-3 pt-3 border-t-2 border-black">
+        <button type="button" onclick="closePlacementModal()" class="nb-btn nb-btn-white px-4 py-2 text-sm font-bold cursor-pointer">Cancel</button>
+        <button type="button" onclick="submitPlacementTest()" class="nb-btn nb-btn-accent px-5 py-2 text-sm font-bold cursor-pointer">Apply Personalized Path</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MANUAL STRUCTURE EDITOR MODAL -->
+  <div id="structure-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-pop max-w-3xl w-full surface-card border-2 border-black rounded-2xl shadow-hard-12 p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-2xl font-extrabold">Edit Modules, Parts & Breaks</h3>
+          <p class="text-xs text-muted">Reorder, rename, adjust start/end timestamps (seconds), or insert study breaks.</p>
+        </div>
+        <button type="button" onclick="closeStructureModal()" class="text-2xl font-bold cursor-pointer">&times;</button>
+      </div>
+      <div id="structure-editor-body" class="space-y-4 max-h-[60vh] overflow-y-auto pr-1"></div>
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t-2 border-black">
+        <button type="button" onclick="addModuleToEditor()" class="nb-btn sage-card px-4 py-2 text-xs font-bold cursor-pointer">+ Add Module</button>
+        <div class="flex gap-3">
+          <button type="button" onclick="closeStructureModal()" class="nb-btn nb-btn-white px-4 py-2 text-sm font-bold cursor-pointer">Cancel</button>
+          <button type="button" onclick="saveStructureChanges()" class="nb-btn nb-btn-accent px-5 py-2 text-sm font-bold cursor-pointer">Save Structure</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="site-footer"></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="/static/common.js"></script>
+  <script>
+    let currentCourse = null;
+    let currentLesson = null;
+    let draftModules = [];
+    let breakInterval = null;
+    let breakRemaining = 300;
+    let theaterMode = false;
+
+    // YouTube IFrame API Bounded Playback state
+    let ytPlayer = null;
+    let ytApiReady = false;
+    let segTimer = null;
+    let segAutoTriggered = false;
+    let pendingLoad = null;
+    let confettiAnimId = null;
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._hideTimer);
+      el._hideTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function getAllLessons() {
+      return currentCourse ? currentCourse.modules.flatMap((m) => m.lessons) : [];
+    }
+
+    function getLessonDurationSec(lesson) {
+      if (!lesson) return 60;
+      const span = (lesson.end_sec || 0) - (lesson.start_sec || 0);
+      if (span > 0) return span;
+      return Math.max(60, (parseInt(lesson.duration) || 10) * 60);
+    }
+
+    function getCompletedSet() {
+      return new Set(currentCourse?.progress?.completed_lessons || []);
+    }
+
+    function getSkippedSet() {
+      return new Set(currentCourse?.progress?.skipped_lessons || []);
+    }
+
+    // Sequential lock: user can access all cleared items + the FIRST incomplete item
+    function getFirstUnlockedPendingIndex() {
+      const all = getAllLessons();
+      const completed = getCompletedSet();
+      const skipped = getSkippedSet();
+      for (let i = 0; i < all.length; i++) {
+        if (!completed.has(all[i].id) && !skipped.has(all[i].id)) {
+          return i;
+        }
+      }
+      return all.length;
+    }
+
+    function isLessonLocked(lessonId) {
+      const all = getAllLessons();
+      const idx = all.findIndex((l) => l.id === lessonId);
+      if (idx <= 0) return false;
+      const completed = getCompletedSet();
+      const skipped = getSkippedSet();
+      if (completed.has(lessonId) || skipped.has(lessonId)) return false;
+      return idx > getFirstUnlockedPendingIndex();
+    }
+
+    // YouTube IFrame API hook
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      if (pendingLoad) {
+        loadBoundedVideo(pendingLoad.videoId, pendingLoad.startSec, pendingLoad.endSec, pendingLoad.autoplay);
+        pendingLoad = null;
+      }
+    };
+
+    function loadBoundedVideo(videoId, startSec, endSec, autoplay = false) {
+      if (!ytApiReady || typeof YT === 'undefined' || !YT.Player) {
+        pendingLoad = { videoId, startSec, endSec, autoplay };
+        return;
+      }
+      const start = Math.max(0, Math.floor(startSec || 0));
+      const end = Math.max(start + 10, Math.floor(endSec || start + 600));
+      segAutoTriggered = false;
+
+      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        try {
+          if (autoplay) {
+            ytPlayer.loadVideoById({ videoId, startSeconds: start, endSeconds: end });
+          } else {
+            ytPlayer.cueVideoById({ videoId, startSeconds: start, endSeconds: end });
+          }
+          startSegmentPoller();
+          return;
+        } catch {
+          ytPlayer = null;
+        }
+      }
+
+      ytPlayer = new YT.Player('yt-player', {
+        videoId,
+        playerVars: {
+          start,
+          end,
+          rel: 0,
+          modestbranding: 1,
+          autoplay: autoplay ? 1 : 0,
+          controls: 1,
+          fs: 1,
+        },
+        events: {
+          onReady: () => startSegmentPoller(),
+          onStateChange: (ev) => {
+            if (ev.data === YT.PlayerState.ENDED && currentLesson && currentLesson.type !== 'break') {
+              onPartFinishedNaturally();
+            }
+          },
+        },
+      });
+    }
+
+    function startSegmentPoller() {
+      stopSegmentPoller();
+      segTimer = setInterval(() => {
+        if (!ytPlayer || !currentLesson || currentLesson.type === 'break') return;
+        if (typeof ytPlayer.getCurrentTime !== 'function') return;
+
+        const startSec = Math.max(0, Math.floor(currentLesson.start_sec || 0));
+        const endSec = Math.max(startSec + 10, Math.floor(startSec + getLessonDurationSec(currentLesson)));
+        const cur = ytPlayer.getCurrentTime() || 0;
+
+        // Enforce strict segment boundary so user CANNOT peek past this part
+        if (cur > endSec + 1) {
+          ytPlayer.pauseVideo();
+          ytPlayer.seekTo(endSec, true);
+          onPartFinishedNaturally();
+          return;
+        }
+        if (cur < startSec - 2 && ytPlayer.getPlayerState && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
+          ytPlayer.seekTo(startSec, true);
+          showToast('🔒 Stay within this part to keep your focus path intact.');
+          return;
+        }
+
+        // Trigger completion when reaching the end of the part window
+        if (cur >= endSec - 1 && !segAutoTriggered) {
+          ytPlayer.pauseVideo();
+          onPartFinishedNaturally();
+        }
+
+        updatePartProgressUI(cur - startSec, endSec - startSec);
+      }, 450);
+    }
+
+    function stopSegmentPoller() {
+      if (segTimer) {
+        clearInterval(segTimer);
+        segTimer = null;
+      }
+    }
+
+    function updatePartProgressUI(elapsed, total) {
+      const safeTotal = Math.max(1, total);
+      const safeElapsed = Math.max(0, Math.min(safeTotal, elapsed));
+      const pct = Math.round((safeElapsed / safeTotal) * 100);
+      const label = document.getElementById('part-elapsed-label');
+      const fill = document.getElementById('part-elapsed-fill');
+      if (label) label.textContent = `${fmtTime(safeElapsed)} / ${fmtTime(safeTotal)}`;
+      if (fill) fill.style.width = `${pct}%`;
+    }
+
+    async function onPartFinishedNaturally() {
+      if (segAutoTriggered || !currentLesson) return;
+      segAutoTriggered = true;
+      const doneList = currentCourse.progress.completed_lessons || [];
+      if (!doneList.includes(currentLesson.id)) {
+        doneList.push(currentLesson.id);
+        currentCourse.progress.completed_lessons = doneList;
+        await syncProgress();
+        renderCurriculum();
+        updateCompleteButton();
+      }
+      openCongratsModal(currentLesson);
+    }
+
+    function seekVideo(sec, autoplay = true) {
+      if (!currentLesson || currentLesson.type === 'break') return;
+      const vid = currentLesson.youtube_id || currentCourse.youtube_id;
+      const startSec = Math.max(0, Math.floor(currentLesson.start_sec || 0));
+      const endSec = Math.max(startSec + 10, Math.floor(startSec + getLessonDurationSec(currentLesson)));
+      const clamped = Math.max(startSec, Math.min(endSec - 1, Math.floor(sec)));
+      if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+        ytPlayer.seekTo(clamped, true);
+        if (autoplay) ytPlayer.playVideo();
+      } else {
+        loadBoundedVideo(vid, clamped, endSec, autoplay);
+      }
+    }
+
+    async function loadCourseById(id) {
+      const res = await fetch(`/api/courses/${encodeURIComponent(id)}`);
+      if (!res.ok) {
+        document.getElementById('lesson-title').textContent = 'Course not found';
+        document.getElementById('lesson-summary').textContent = 'Return to My Courses to pick another course.';
+        return;
+      }
+      currentCourse = await res.json();
+      localStorage.setItem('learnit_recent_course', currentCourse.id);
+      document.title = `${currentCourse.title} — LearnIt`;
+      document.getElementById('player-channel').textContent = currentCourse.channel;
+      document.getElementById('player-course-title').textContent = currentCourse.title;
+      document.getElementById('course-total-badge').textContent = `Total: ${currentCourse.duration_label}`;
+
+      // Automatically resume at the first unlocked incomplete part!
+      const all = getAllLessons();
+      const firstIdx = Math.min(getFirstUnlockedPendingIndex(), Math.max(0, all.length - 1));
+      if (all[firstIdx]) selectLesson(all[firstIdx].id, true);
+      renderCurriculum();
+      renderSchedule();
+    }
+
+    async function initPlayerPage() {
+      const params = new URLSearchParams(window.location.search);
+      let id = params.get('id');
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      if (!id && parts.length >= 2 && parts[0] === 'player') {
+        id = decodeURIComponent(parts[1]);
+      }
+      if (!id) {
+        id = localStorage.getItem('learnit_recent_course');
+      }
+      if (!id) {
+        const res = await fetch('/api/courses');
+        const list = await res.json();
+        id = list[0]?.id;
+      }
+      if (id) {
+        await loadCourseById(id);
+      } else {
+        window.location.href = '/courses';
+      }
+    }
+
+    function renderCurriculum() {
+      const all = getAllLessons();
+      const completed = getCompletedSet();
+      const skipped = getSkippedSet();
+      const doneCount = all.filter((l) => completed.has(l.id) || skipped.has(l.id)).length;
+      const pct = all.length ? Math.round((doneCount / all.length) * 100) : 0;
+
+      document.getElementById('player-progress-pct').textContent = `${pct}%`;
+      document.getElementById('stat-done').textContent = completed.size;
+      document.getElementById('stat-skipped').textContent = skipped.size;
+      document.getElementById('stat-xp').textContent = `${completed.size * 50} XP`;
+
+      const ring = document.getElementById('player-progress-ring');
+      if (ring) {
+        const c = 226.19;
+        ring.style.strokeDashoffset = c - (pct / 100) * c;
+      }
+
+      // Horizontal Journey Map
+      const journeyEl = document.getElementById('journey-map');
+      if (journeyEl) {
+        const nodes = [];
+        currentCourse.modules.forEach((m, mi) => {
+          const mLessons = m.lessons.filter((l) => l.type !== 'break');
+          const mDone = mLessons.every((l) => completed.has(l.id) || skipped.has(l.id)) && mLessons.length > 0;
+          const mActive = m.lessons.some((l) => currentLesson && l.id === currentLesson.id);
+          const firstId = m.lessons[0]?.id;
+          const mLocked = firstId ? isLessonLocked(firstId) && !mActive && !mDone : false;
+          nodes.push(`
+            <button type="button" onclick="${firstId ? `selectLesson('${firstId}')` : ''}" class="shrink-0 flex items-center gap-2.5 px-3.5 py-2 rounded-xl border-2 border-black cursor-pointer transition ${mActive ? 'nb-btn-accent shadow-hard-4' : mDone ? 'sage-card' : mLocked ? 'muted-card opacity-60' : 'muted-card hover:opacity-90'}">
+              <span class="w-7 h-7 rounded-full border-2 border-black flex items-center justify-center text-xs font-extrabold ${mDone ? 'bg-emerald-500 text-white' : 'surface-card'}">
+                ${mDone ? '✓' : mLocked ? '🔒' : mi + 1}
+              </span>
+              <div class="text-left">
+                <span class="block text-[10px] font-bold uppercase opacity-70">Module ${mi + 1}</span>
+                <span class="block text-xs font-extrabold max-w-[140px] truncate">${escapeHtml(m.title.replace(/^Module\s+\d+:\s*/i, ''))}</span>
+              </div>
+            </button>
+          `);
+        });
+        journeyEl.innerHTML = `
+          <div class="flex items-center gap-3 min-w-max">
+            <div class="px-3 py-1.5 rounded-full bg-black text-white text-xs font-bold shrink-0">🚀 START</div>
+            ${nodes.map((n) => `<div class="w-6 h-0.5 bg-black/40 shrink-0"></div>${n}`).join('')}
+            <div class="w-6 h-0.5 bg-black/40 shrink-0"></div>
+            <div class="px-3 py-1.5 rounded-full border-2 border-black text-xs font-bold shrink-0 ${pct === 100 ? 'nb-btn-accent shadow-hard-4' : 'muted-card opacity-70'}">🏆 ${pct === 100 ? 'MASTERED!' : 'GOAL'}</div>
+          </div>`;
+      }
+
+      // Vertical Skill Quest Path with LOCK badges
+      let partNum = 0;
+      document.getElementById('curriculum-tree').innerHTML = currentCourse.modules.map((m, mi) => {
+        const mDoneCount = m.lessons.filter((l) => completed.has(l.id) || skipped.has(l.id)).length;
+        return `
+          <div class="surface-card border-2 border-black rounded-2xl p-4 shadow-hard-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-black/10">
+              <div class="min-w-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Module ${mi + 1}</span>
+                <h3 class="font-display text-sm font-extrabold uppercase leading-tight truncate">${escapeHtml(m.title.replace(/^Module\s+\d+:\s*/i, ''))}</h3>
+              </div>
+              <span class="px-2 py-0.5 rounded-full border-2 border-black text-[10px] font-extrabold shrink-0 ${mDoneCount === m.lessons.length && m.lessons.length ? 'bg-emerald-500 text-white' : 'muted-card'}">${mDoneCount}/${m.lessons.length}</span>
+            </div>
+
+            <div class="relative pl-5 space-y-3">
+              <div class="absolute left-[13px] top-3 bottom-3 w-0.5 bg-black/25"></div>
+              ${m.lessons.map((l) => {
+                const isActive = currentLesson && currentLesson.id === l.id;
+                const isDone = completed.has(l.id);
+                const isSkipped = skipped.has(l.id);
+                const locked = isLessonLocked(l.id);
+
+                if (l.type === 'break') {
+                  return `
+                    <div class="relative flex items-center gap-3">
+                      <span class="absolute -left-5 w-7 h-7 rounded-full border-2 border-dashed border-black flex items-center justify-center text-xs z-10 ${isActive ? 'nb-btn-accent scale-110' : locked ? 'muted-card opacity-55' : 'sage-card'}">${locked ? '🔒' : '☕'}</span>
+                      <button type="button" onclick="selectLesson('${l.id}')" class="w-full text-left px-3 py-2.5 rounded-xl border-2 border-dashed border-black text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${isActive ? 'nb-btn-accent shadow-hard-4' : locked ? 'muted-card opacity-55' : 'sage-card hover:-translate-y-0.5'}">
+                        <div class="min-w-0 truncate">
+                          <span class="inline-block px-1.5 py-0.5 bg-black text-white rounded-[4px] text-[9px] uppercase mr-1">${locked ? 'Locked' : 'Break'}</span>
+                          <span>${escapeHtml(l.title)}</span>
+                        </div>
+                        <span class="shrink-0 font-mono text-[11px]">${l.duration}</span>
+                      </button>
+                    </div>`;
+                }
+
+                partNum += 1;
+                const nodeClass = isDone
+                  ? 'bg-emerald-500 text-white'
+                  : isActive
+                  ? 'nb-btn-accent scale-110 shadow-hard-4'
+                  : isSkipped
+                  ? 'sage-card'
+                  : locked
+                  ? 'muted-card opacity-60'
+                  : 'surface-card';
+
+                return `
+                  <div class="relative flex items-center gap-3">
+                    <span class="absolute -left-5 w-7 h-7 rounded-full border-2 border-black flex items-center justify-center text-[11px] font-extrabold z-10 transition ${nodeClass}">
+                      ${isDone ? '✓' : isSkipped ? '⚡' : locked ? '🔒' : partNum}
+                    </span>
+                    <button type="button" onclick="selectLesson('${l.id}')" class="w-full text-left px-3.5 py-2.5 rounded-xl border-2 border-black text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${isActive ? 'nb-btn-accent shadow-hard-4 -translate-y-0.5' : locked ? 'muted-card opacity-55' : 'muted-card hover:-translate-y-0.5'}">
+                      <div class="min-w-0 space-y-0.5">
+                        <div class="flex items-center gap-1.5">
+                          ${isActive ? '<span class="w-2 h-2 rounded-full bg-black animate-ping"></span>' : ''}
+                          <span class="truncate">${escapeHtml(l.title)}</span>
+                        </div>
+                        <span class="inline-block text-[9px] uppercase tracking-wider opacity-70 font-mono">
+                          ${locked ? 'Complete previous part to unlock' : isSkipped ? 'Skipped via Placement' : `${fmtTime(l.start_sec)} – ${fmtTime((l.start_sec || 0) + getLessonDurationSec(l))}`}
+                        </span>
+                      </div>
+                      <span class="shrink-0 font-mono text-[11px] opacity-80">${l.duration}</span>
+                    </button>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function selectLesson(id, skipLockCheck = false) {
+      if (!skipLockCheck && isLessonLocked(id)) {
+        const all = getAllLessons();
+        const firstOpen = all[getFirstUnlockedPendingIndex()];
+        showToast(`🔒 Locked! Complete "${firstOpen ? firstOpen.title : 'the previous part'}" first to unlock this part.`);
+        return;
+      }
+
+      stopBreakTimer();
+      stopSegmentPoller();
+      currentLesson = getAllLessons().find((l) => l.id === id);
+      if (!currentLesson) return;
+
+      const isBreak = currentLesson.type === 'break';
+      document.getElementById('video-stage').classList.toggle('hidden', isBreak);
+      document.getElementById('part-progress-bar-wrap').classList.toggle('hidden', isBreak);
+      document.getElementById('break-stage').classList.toggle('hidden', !isBreak);
+
+      document.getElementById('lesson-title').textContent = currentLesson.title;
+      document.getElementById('lesson-summary').textContent = currentLesson.summary;
+
+      if (isBreak) {
+        const mins = parseInt(currentLesson.duration) || 5;
+        breakRemaining = mins * 60;
+        document.getElementById('break-timer-display').textContent = `${String(mins).padStart(2, '0')}:00`;
+        if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+      } else {
+        const vid = currentLesson.youtube_id || currentCourse.youtube_id;
+        const startSec = Math.max(0, Math.floor(currentLesson.start_sec || 0));
+        const endSec = Math.max(startSec + 10, Math.floor(startSec + getLessonDurationSec(currentLesson)));
+        updatePartProgressUI(0, endSec - startSec);
+        document.getElementById('part-lock-label').textContent =
+          `Window: ${fmtTime(startSec)} – ${fmtTime(endSec)} (rest of video stays locked)`;
+        loadBoundedVideo(vid, startSec, endSec, false);
+      }
+
+      updateCompleteButton();
+      renderCurriculum();
+      renderNotes();
+      renderQuiz();
+    }
+
+    function updateCompleteButton() {
+      const btn = document.getElementById('complete-lesson-btn');
+      if (!btn || !currentLesson) return;
+      const isDone = getCompletedSet().has(currentLesson.id);
+      btn.textContent = isDone ? '✓ Completed' : '✓ Mark Complete';
+    }
+
+    function navigateLesson(delta) {
+      const all = getAllLessons();
+      const idx = all.findIndex((l) => l.id === currentLesson?.id);
+      const next = all[idx + delta];
+      if (!next) return;
+      if (delta > 0 && isLessonLocked(next.id)) {
+        showToast('🔒 Mark this part complete first to unlock the next part!');
+        return;
+      }
+      selectLesson(next.id);
+    }
+
+    async function handleCompleteClick() {
+      if (!currentLesson) return;
+      const list = currentCourse.progress.completed_lessons || [];
+      if (list.includes(currentLesson.id)) {
+        // Already completed: celebrate again or toggle off? Offer toggle off if user clicks again
+        currentCourse.progress.completed_lessons = list.filter((id) => id !== currentLesson.id);
+        await syncProgress();
+        updateCompleteButton();
+        renderCurriculum();
+        showToast('Marked as incomplete.');
+        return;
+      }
+      await completeCurrentAndCelebrate();
+    }
+
+    async function completeCurrentAndCelebrate() {
+      if (!currentLesson) return;
+      const list = currentCourse.progress.completed_lessons || [];
+      if (!list.includes(currentLesson.id)) {
+        list.push(currentLesson.id);
+        currentCourse.progress.completed_lessons = list;
+        await syncProgress();
+      }
+      updateCompleteButton();
+      renderCurriculum();
+      openCongratsModal(currentLesson);
+    }
+
+    function openCongratsModal(lesson) {
+      const all = getAllLessons();
+      const idx = all.findIndex((l) => l.id === lesson.id);
+      const nextLesson = all[idx + 1] || null;
+      const completed = getCompletedSet();
+      const skipped = getSkippedSet();
+      const doneCount = all.filter((l) => completed.has(l.id) || skipped.has(l.id)).length;
+      const pct = all.length ? Math.round((doneCount / all.length) * 100) : 100;
+      const courseDone = !nextLesson || pct === 100;
+
+      document.getElementById('congrats-kicker').textContent = courseDone ? 'Course Mastered!' : (lesson.type === 'break' ? 'Break Complete!' : 'Part Completed!');
+      document.getElementById('congrats-heading').textContent = courseDone ? 'You Finished the Course!' : 'Congratulations!';
+      document.getElementById('congrats-sub').textContent = courseDone
+        ? `Amazing focus! You cleared every single part of "${currentCourse.title}".`
+        : `You crushed "${lesson.title}" (${lesson.duration})! "${nextLesson.title}" is now unlocked.`;
+      document.getElementById('congrats-xp').textContent = courseDone ? '+150 XP' : '+50 XP';
+      document.getElementById('congrats-mastery').textContent = `${pct}%`;
+
+      const nextBtn = document.getElementById('congrats-next-btn');
+      if (courseDone) {
+        nextBtn.textContent = 'View My Courses 🏆';
+        nextBtn.onclick = () => { window.location.href = '/courses'; };
+      } else {
+        nextBtn.textContent = `Start "${nextLesson.title.slice(0, 28)}" →`;
+        nextBtn.onclick = () => goToNextAfterCongrats();
+      }
+
+      document.getElementById('congrats-modal').classList.remove('hidden');
+      launchConfetti();
+    }
+
+    function closeCongratsModal() {
+      document.getElementById('congrats-modal').classList.add('hidden');
+      if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+    }
+
+    function goToNextAfterCongrats() {
+      closeCongratsModal();
+      const all = getAllLessons();
+      const idx = all.findIndex((l) => l.id === currentLesson?.id);
+      const next = all[idx + 1];
+      if (next) selectLesson(next.id, true);
+    }
+
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const dom = getComputedStyle(document.documentElement).getPropertyValue('--dominant').trim() || '#ffe17c';
+      const colors = [dom, '#10b981', '#ffffff', '#ff5f57', '#38bdf8'];
+      const particles = Array.from({ length: 120 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 3 + Math.random() * 5,
+        size: 6 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.2,
+      }));
+      let frames = 0;
+      function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.08;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          ctx.restore();
+        });
+        frames += 1;
+        if (frames < 180) confettiAnimId = requestAnimationFrame(tick);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+      tick();
+    }
+
+    function toggleTheaterMode() {
+      theaterMode = !theaterMode;
+      const main = document.getElementById('player-main');
+      const sidebar = document.getElementById('player-sidebar');
+      const btn = document.getElementById('theater-btn');
+      if (theaterMode) {
+        main.className = 'lg:col-span-12 order-1 space-y-6';
+        sidebar.className = 'lg:col-span-12 order-2 space-y-4';
+        btn.classList.add('nb-btn-accent');
+        btn.textContent = '▢ Default';
+      } else {
+        main.className = 'lg:col-span-8 space-y-6';
+        sidebar.className = 'lg:col-span-4 space-y-4';
+        btn.classList.remove('nb-btn-accent');
+        btn.textContent = '▭ Theater';
+      }
+    }
+
+    function toggleFullscreen() {
+      const stage = document.getElementById('video-stage');
+      if (!stage) return;
+      if (!document.fullscreenElement) {
+        (stage.requestFullscreen || stage.webkitRequestFullscreen || stage.msRequestFullscreen)?.call(stage);
+      } else {
+        (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen)?.call(document);
+      }
+    }
+
+    function startBreakTimer() {
+      if (breakInterval) clearInterval(breakInterval);
+      if (breakRemaining <= 0) breakRemaining = (parseInt(currentLesson?.duration) || 5) * 60;
+      breakInterval = setInterval(() => {
+        breakRemaining = Math.max(0, breakRemaining - 1);
+        const m = Math.floor(breakRemaining / 60);
+        const s = breakRemaining % 60;
+        const el = document.getElementById('break-timer-display');
+        if (el) el.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        if (breakRemaining === 0) {
+          clearInterval(breakInterval);
+          completeCurrentAndCelebrate();
+        }
+      }, 1000);
+    }
+
+    function stopBreakTimer() {
+      if (breakInterval) clearInterval(breakInterval);
+    }
+
+    function renderNotes() {
+      const panel = document.getElementById('panel-notes');
+      const noteKey = `learnit_note_${currentCourse.id}_${currentLesson.id}`;
+      const savedPersonal = localStorage.getItem(noteKey) || '';
+      const aiNotes = (currentLesson.notes || []).map((n) => `
+        <div class="p-3.5 muted-card border-2 border-black rounded-xl flex items-start gap-3">
+          <button type="button" onclick="seekVideo(${n.timestamp}, true)" class="nb-btn nb-btn-accent px-2.5 py-1 text-xs font-bold shrink-0 cursor-pointer">▶ ${n.label}</button>
+          <p class="text-sm leading-relaxed">${escapeHtml(n.text)}</p>
+        </div>`).join('') || `<p class="text-sm text-muted">No AI notes for this section.</p>`;
+
+      panel.innerHTML = `
+        <div class="space-y-3">${aiNotes}</div>
+        <div class="pt-3 border-t-2 border-black/15 space-y-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-muted block">Your Personal Scratchpad (Auto-saved)</label>
+          <textarea
+            rows="3"
+            placeholder="Write your own takeaways or code snippets here..."
+            oninput="localStorage.setItem('${noteKey}', this.value)"
+            class="w-full border-2 border-black rounded-xl p-3 text-sm focus:outline-none"
+          >${escapeHtml(savedPersonal)}</textarea>
+        </div>`;
+    }
+
+    function renderQuiz() {
+      const panel = document.getElementById('panel-quiz');
+      const quiz = currentLesson.quiz || [];
+      if (!quiz.length) {
+        panel.innerHTML = `<p class="text-sm text-muted">No quiz for this section.</p>`;
+        return;
+      }
+      panel.innerHTML = quiz.map((q, qi) => `
+        <div class="p-4 muted-card border-2 border-black rounded-xl space-y-3">
+          <div class="flex justify-between gap-2">
+            <p class="font-bold text-sm">${qi + 1}. ${escapeHtml(q.question)}</p>
+            <button type="button" onclick="seekVideo(${q.timestamp}, true)" class="text-xs font-bold underline shrink-0 cursor-pointer">▶ Jump</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${q.options.map((opt, oi) => `
+              <button type="button" onclick="answerQuiz(${qi}, ${oi})" class="quiz-opt-${qi} text-left px-3 py-2.5 surface-card border-2 border-black rounded-[10px] text-xs font-bold cursor-pointer transition hover:-translate-y-0.5">${escapeHtml(opt)}</button>
+            `).join('')}
+          </div>
+          <p id="quiz-exp-${qi}" class="hidden text-xs font-bold sage-card border-2 border-black p-2.5 rounded-[10px]"></p>
+        </div>`).join('');
+    }
+
+    function answerQuiz(qi, oi) {
+      const q = currentLesson.quiz[qi];
+      document.querySelectorAll(`.quiz-opt-${qi}`).forEach((b, idx) => {
+        b.disabled = true;
+        if (idx === q.correct_index) {
+          b.style.backgroundColor = '#10b981';
+          b.style.color = '#ffffff';
+        } else if (idx === oi) {
+          b.style.backgroundColor = '#ef4444';
+          b.style.color = '#ffffff';
+        }
+      });
+      const exp = document.getElementById(`quiz-exp-${qi}`);
+      exp.textContent = q.explanation;
+      exp.classList.remove('hidden');
+    }
+
+    // UPGRADED SPRINT & DAILY SCHEDULE (30m, 1h, 2h, 4h, 6h, 8h + custom hours!)
+    function renderSchedule() {
+      const panel = document.getElementById('panel-schedule');
+      const daily = currentCourse.progress.daily_minutes || 120;
+      const all = getAllLessons();
+      const totalMins = all.reduce((sum, l) => sum + (parseInt(l.duration) || Math.round(getLessonDurationSec(l) / 60)), 0);
+
+      const sessions = [];
+      let bucket = [];
+      let acc = 0;
+      all.forEach((l) => {
+        const mins = parseInt(l.duration) || Math.round(getLessonDurationSec(l) / 60);
+        if (acc + mins > daily && bucket.length) {
+          sessions.push({ items: bucket, mins: acc });
+          bucket = [];
+          acc = 0;
+        }
+        bucket.push(l);
+        acc += mins;
+      });
+      if (bucket.length) sessions.push({ items: bucket, mins: acc });
+
+      const presets = [
+        { mins: 30, label: '30m' },
+        { mins: 60, label: '1h' },
+        { mins: 120, label: '2h' },
+        { mins: 240, label: '4h' },
+        { mins: 360, label: '6h' },
+        { mins: 480, label: '8h' },
+      ];
+      const finishToday = sessions.length === 1;
+      const totalHoursLabel = totalMins >= 60 ? `${(totalMins / 60).toFixed(1)}h` : `${totalMins}m`;
+
+      panel.innerHTML = `
+        <div class="dominant-bg border-2 border-black rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-[11px] font-bold uppercase opacity-75">Finish Plan</p>
+            <p class="font-display text-2xl font-extrabold">
+              ${finishToday ? `Finish Today in 1 Sprint!` : `${sessions.length} Sessions (${totalHoursLabel} total)`}
+            </p>
+          </div>
+          <span class="surface-card border-2 border-black px-3 py-1.5 rounded-full text-xs font-bold font-mono self-start sm:self-auto">
+            Pace: ${daily >= 60 ? `${(daily / 60).toFixed(daily % 60 === 0 ? 0 : 1)}h` : `${daily}m`} / session
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-2">
+            ${presets.map((p) => `
+              <button type="button" onclick="setDailyMinutes(${p.mins})" class="nb-btn px-3.5 py-1.5 text-xs font-bold cursor-pointer ${daily === p.mins ? 'nb-btn-accent' : 'nb-btn-white'}">
+                ${p.label}
+              </button>
+            `).join('')}
+          </div>
+          <label class="flex items-center gap-2 text-xs font-bold">
+            Custom (hrs):
+            <input id="custom-hours-input" type="number" min="0.5" max="16" step="0.5" value="${(daily / 60).toFixed(1)}" class="w-16 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+            <button type="button" onclick="applyCustomHours()" class="nb-btn nb-btn-black px-3 py-1 text-xs font-bold cursor-pointer">Apply</button>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${sessions.map((s, idx) => `
+            <div class="p-4 muted-card border-2 border-black rounded-xl space-y-2">
+              <div class="flex items-center justify-between border-b border-black/15 pb-1.5">
+                <p class="font-display font-extrabold text-sm">${finishToday ? 'Today • Single Sprint' : `Session / Day ${idx + 1}`}</p>
+                <span class="px-2 py-0.5 rounded-full border border-black nb-btn-accent text-[10px] font-mono font-bold">${s.mins >= 60 ? `${(s.mins / 60).toFixed(1)}h` : `${s.mins}m`}</span>
+              </div>
+              <div class="space-y-1">
+                ${s.items.map((l) => `
+                  <p class="text-xs flex items-center justify-between gap-2">
+                    <span class="truncate">${l.type === 'break' ? '☕ ' : '• '}${escapeHtml(l.title)}</span>
+                    <span class="text-muted font-mono shrink-0">${l.duration}</span>
+                  </p>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    async function setDailyMinutes(m) {
+      currentCourse.progress.daily_minutes = Math.max(15, Math.min(960, Math.round(m)));
+      await syncProgress();
+      renderSchedule();
+    }
+
+    function applyCustomHours() {
+      const hrs = parseFloat(document.getElementById('custom-hours-input')?.value);
+      if (!Number.isFinite(hrs) || hrs <= 0) return;
+      setDailyMinutes(hrs * 60);
+    }
+
+    function switchTab(tab) {
+      ['notes', 'quiz', 'schedule'].forEach((t) => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`tab-${t}`).classList.toggle('nb-btn-accent', t === tab);
+      });
+    }
+
+    function openPlacementModal() {
+      document.getElementById('placement-questions').innerHTML = (currentCourse.placement_test || []).map((pt, i) => `
+        <div class="p-3.5 muted-card border-2 border-black rounded-xl space-y-2">
+          <p class="text-sm font-bold">${i + 1}. ${escapeHtml(pt.question)}</p>
+          ${pt.options.map((o, oi) => `<label class="flex items-center gap-2 text-xs font-medium cursor-pointer"><input type="radio" name="pt-${i}" value="${oi}" /> ${escapeHtml(o)}</label>`).join('')}
+        </div>`).join('');
+      document.getElementById('placement-modal').classList.remove('hidden');
+    }
+    function closePlacementModal() { document.getElementById('placement-modal').classList.add('hidden'); }
+    async function submitPlacementTest() {
+      const skipped = new Set(currentCourse.progress.skipped_lessons || []);
+      (currentCourse.placement_test || []).forEach((pt, i) => {
+        const chosen = document.querySelector(`input[name="pt-${i}"]:checked`);
+        if (chosen && parseInt(chosen.value) === pt.correct_index) {
+          (pt.unlocks_lesson_ids || []).forEach((id) => skipped.add(id));
+        }
+      });
+      currentCourse.progress.skipped_lessons = Array.from(skipped);
+      await syncProgress();
+      closePlacementModal();
+      const all = getAllLessons();
+      const nextOpen = all[Math.min(getFirstUnlockedPendingIndex(), Math.max(0, all.length - 1))];
+      renderCurriculum();
+      if (nextOpen) selectLesson(nextOpen.id, true);
+      showToast('⚡ Placement applied! Mastered parts skipped & next lessons unlocked.');
+    }
+
+    function openStructureModal() {
+      draftModules = JSON.parse(JSON.stringify(currentCourse.modules));
+      renderStructureEditor();
+      document.getElementById('structure-modal').classList.remove('hidden');
+    }
+    function closeStructureModal() { document.getElementById('structure-modal').classList.add('hidden'); }
+    function movePart(mi, li, dir) {
+      const arr = draftModules[mi].lessons;
+      const target = li + dir;
+      if (target < 0 || target >= arr.length) return;
+      [arr[li], arr[target]] = [arr[target], arr[li]];
+      renderStructureEditor();
+    }
+    function renderStructureEditor() {
+      document.getElementById('structure-editor-body').innerHTML = draftModules.map((m, mi) => `
+        <div class="p-4 muted-card border-2 border-black rounded-xl space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <input value="${escapeHtml(m.title)}" onchange="draftModules[${mi}].title=this.value" class="flex-1 min-w-[180px] border-2 border-black rounded-[8px] px-3 py-1.5 text-sm font-bold" />
+            <button type="button" onclick="addPartToModule(${mi}, 'lesson')" class="nb-btn nb-btn-accent px-2.5 py-1 text-xs font-bold cursor-pointer">+ Part</button>
+            <button type="button" onclick="addPartToModule(${mi}, 'break')" class="nb-btn sage-card px-2.5 py-1 text-xs font-bold cursor-pointer">+ Break</button>
+            <button type="button" onclick="draftModules.splice(${mi},1);renderStructureEditor()" class="text-xs font-bold text-red-500 px-2 cursor-pointer">✕</button>
+          </div>
+          <div class="space-y-2 pl-2">
+            ${m.lessons.map((l, li) => `
+              <div class="flex flex-wrap items-center gap-2 surface-card border-2 border-black rounded-[8px] p-2">
+                <button type="button" onclick="movePart(${mi}, ${li}, -1)" class="text-xs font-bold px-1.5 border border-black rounded cursor-pointer">↑</button>
+                <button type="button" onclick="movePart(${mi}, ${li}, 1)" class="text-xs font-bold px-1.5 border border-black rounded cursor-pointer">↓</button>
+                <input value="${escapeHtml(l.title)}" onchange="draftModules[${mi}].lessons[${li}].title=this.value" class="flex-1 min-w-[140px] text-xs font-bold border-b border-black/20 px-1 py-0.5 focus:outline-none" />
+                <label class="text-[11px] font-bold">Start(s): <input type="number" value="${l.start_sec || 0}" onchange="draftModules[${mi}].lessons[${li}].start_sec=parseInt(this.value)||0" class="w-16 border border-black rounded px-1" /></label>
+                <label class="text-[11px] font-bold">End(s): <input type="number" value="${l.end_sec || 0}" onchange="draftModules[${mi}].lessons[${li}].end_sec=parseInt(this.value)||0" class="w-16 border border-black rounded px-1" /></label>
+                <label class="text-[11px] font-bold">Dur: <input value="${escapeHtml(l.duration)}" onchange="draftModules[${mi}].lessons[${li}].duration=this.value" class="w-14 border border-black rounded px-1" /></label>
+                <button type="button" onclick="draftModules[${mi}].lessons.splice(${li},1);renderStructureEditor()" class="text-xs font-bold text-red-500 cursor-pointer px-1">✕</button>
+              </div>`).join('')}
+          </div>
+        </div>`).join('');
+    }
+    function addModuleToEditor() {
+      draftModules.push({ id: `m-${Date.now()}`, title: `Module ${draftModules.length + 1}`, lessons: [] });
+      renderStructureEditor();
+    }
+    function addPartToModule(mi, type) {
+      const isBreak = type === 'break';
+      draftModules[mi].lessons.push({
+        id: `${type}-${Date.now()}`,
+        type,
+        title: isBreak ? '☕ 5m Study Break' : `New Part ${draftModules[mi].lessons.length + 1}`,
+        start_sec: 0,
+        end_sec: 300,
+        duration: '5m',
+        summary: isBreak ? 'Step away and recharge.' : 'Custom lesson segment.',
+        notes: [],
+        quiz: [],
+      });
+      renderStructureEditor();
+    }
+    async function saveStructureChanges() {
+      await fetch(`/api/courses/${currentCourse.id}/structure`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modules: draftModules }),
+      });
+      currentCourse.modules = draftModules;
+      closeStructureModal();
+      renderCurriculum();
+      renderSchedule();
+      showToast('Course structure saved!');
+    }
+
+    async function syncProgress() {
+      await fetch(`/api/courses/${currentCourse.id}/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(currentCourse.progress),
+      });
+    }
+
+    renderSharedShell('courses');
+    renderSharedFooter();
+    initPlayerPage();
+  </script>
+</body>
+</html>

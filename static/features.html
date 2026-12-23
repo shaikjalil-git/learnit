@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Features — LearnIt</title>
+  <script>
+    if (localStorage.getItem('learnit_dark_ui') === '1') {
+      document.documentElement.classList.add('dark-ui');
+    }
+    document.documentElement.style.setProperty('--dominant', localStorage.getItem('learnit_dominant') || '#ffe17c');
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@400,500,700,800&f[]=satoshi@400,500,700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Cabinet Grotesk"', 'sans-serif'],
+            sans: ['"Satoshi"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="antialiased selection:bg-[#ffe17c] selection:text-black">
+  <div id="site-header"></div>
+
+  <main class="pt-32 md:pt-20 min-h-screen bg-white">
+    <section class="dot-pattern border-b-2 border-black py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-12 space-y-3">
+          <span class="inline-block surface-card border-2 border-black px-3 py-1 rounded-full text-xs font-bold shadow-hard-4">FEATURES</span>
+          <h1 class="font-display text-5xl sm:text-6xl font-extrabold">Everything you need to finish</h1>
+          <p class="text-base text-muted">Engineered to turn marathon YouTube courses into focused, achievable milestones.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">01</div>
+            <h3 class="font-display text-2xl font-extrabold">Full-Length AI Splitting</h3>
+            <p class="text-sm text-muted">Reads real YouTube length, chapters, and full transcripts so a 4-hour video stays a full 4-hour structured course.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">02</div>
+            <h3 class="font-display text-2xl font-extrabold">Focus-Locked Parts</h3>
+            <p class="text-sm text-muted">Each part clips playback strictly to its window (`start → end`). Complete Part 1 to celebrate and unlock Part 2.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">03</div>
+            <h3 class="font-display text-2xl font-extrabold">Playlist-as-a-Path</h3>
+            <p class="text-sm text-muted">Paste any YouTube playlist link to batch videos by time with study breaks automatically inserted between modules.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">04</div>
+            <h3 class="font-display text-2xl font-extrabold">Sprint Study Schedule</h3>
+            <p class="text-sm text-muted">Finish in one sitting with 2h, 4h, 6h, 8h, or custom pace options — not just 15m/day.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">05</div>
+            <h3 class="font-display text-2xl font-extrabold">Theater & Fullscreen</h3>
+            <p class="text-sm text-muted">Switch cleanly into Theater Mode, native Fullscreen, or the animated Recharge Break Lounge.</p>
+          </div>
+          <div class="group surface-card border-2 border-black rounded-2xl p-6 shadow-hard-4 space-y-4 card-lift">
+            <div class="w-16 h-16 sage-card border-2 border-black rounded-xl flex items-center justify-center font-display text-2xl font-extrabold transition group-hover:scale-105">06</div>
+            <h3 class="font-display text-2xl font-extrabold">100% Free Forever</h3>
+            <p class="text-sm text-muted">No subscriptions, zero paywalls, and optional private accounts for your saved courses.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Problem vs Solution -->
+    <section class="bg-white py-16 border-b-2 border-black">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <h2 class="font-display text-4xl sm:text-5xl font-extrabold text-center mb-12">Stop drowning in 6-hour videos</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div class="muted-card border-2 border-dashed border-gray-400 rounded-3xl p-8 space-y-4 card-lift">
+            <span class="inline-block surface-card border-2 border-black px-3 py-1 rounded-full text-xs font-bold">THE OLD WAY</span>
+            <h3 class="font-display text-3xl font-extrabold">Raw YouTube Watching</h3>
+            <ul class="space-y-3 text-sm font-medium">
+              <li class="flex items-center gap-2.5"><span class="font-bold text-red-500">✕</span> Overwhelmed by a 4-hour progress bar</li>
+              <li class="flex items-center gap-2.5"><span class="font-bold text-red-500">✕</span> Skipping ahead without retaining fundamentals</li>
+              <li class="flex items-center gap-2.5"><span class="font-bold text-red-500">✕</span> Zero breaks, no quizzes, no notes</li>
+              <li class="flex items-center gap-2.5"><span class="font-bold text-red-500">✕</span> Expensive $29/mo paywalls elsewhere</li>
+            </ul>
+          </div>
+          <div class="dominant-bg border-2 border-black rounded-3xl p-8 shadow-hard-8 space-y-4 card-lift">
+            <span class="inline-block nb-btn-accent border-2 border-black px-3 py-1 rounded-full text-xs font-bold">THE LEARNIT WAY</span>
+            <h3 class="font-display text-3xl font-extrabold">Structured, Locked & Yours</h3>
+            <ul class="space-y-3 text-sm font-bold">
+              <li class="flex items-center gap-2.5"><span class="bg-black text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">✓</span> Bite-sized clipped videos spanning 100% of the duration</li>
+              <li class="flex items-center gap-2.5"><span class="bg-black text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">✓</span> Confetti celebrations when you clear every part</li>
+              <li class="flex items-center gap-2.5"><span class="bg-black text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">✓</span> Realistic 1h–8h+ sprint schedules</li>
+              <li class="flex items-center gap-2.5"><span class="bg-black text-white w-5 h-5 rounded-full flex items-center justify-center text-xs">✓</span> 100% Free Forever — no credit card ever</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Personas -->
+    <section class="bg-white py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <h2 class="font-display text-4xl sm:text-5xl font-extrabold text-center mb-12">Built for every learner</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="sage-card border-2 border-black rounded-2xl p-6 space-y-3 card-lift">
+            <span class="inline-block surface-card border-2 border-black px-3 py-1 rounded-full text-xs font-bold">SELF-TAUGHT DEVS</span>
+            <h3 class="font-display text-2xl font-extrabold">Finish 4–10h tutorials</h3>
+            <p class="text-sm opacity-90">Work through one locked part at a time with built-in recharge breaks.</p>
+          </div>
+          <div class="dominant-bg border-2 border-black rounded-2xl p-6 shadow-hard-8 space-y-3 card-lift">
+            <span class="inline-block nb-btn-accent border-2 border-black px-3 py-1 rounded-full text-xs font-bold">STUDENTS</span>
+            <h3 class="font-display text-2xl font-extrabold">Crush exam sprints</h3>
+            <p class="text-sm opacity-90">Pick a 4h or 8h study sprint and finish entire lecture playlists in one day.</p>
+          </div>
+          <div class="bg-[#272727] text-white border-2 border-black rounded-2xl p-6 space-y-3 card-lift">
+            <span class="inline-block bg-white text-black border-2 border-black px-3 py-1 rounded-full text-xs font-bold">CAREER SWITCHERS</span>
+            <h3 class="font-display text-2xl font-extrabold">Zero paywall learning</h3>
+            <p class="text-sm text-white/80">Structured cohort-style progression using free YouTube content.</p>
+          </div>
+        </div>
+        <div class="text-center mt-12">
+          <a href="/" class="inline-block nb-btn-lg nb-btn-black px-8 py-4 text-base font-bold no-underline">Generate a Course Now →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="/static/common.js"></script>
+  <script>
+    renderSharedShell('features');
+    renderSharedFooter();
+  </script>
+</body>
+</html>

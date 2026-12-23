@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How It Works — LearnIt</title>
+  <script>
+    if (localStorage.getItem('learnit_dark_ui') === '1') {
+      document.documentElement.classList.add('dark-ui');
+    }
+    document.documentElement.style.setProperty('--dominant', localStorage.getItem('learnit_dominant') || '#ffe17c');
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@400,500,700,800&f[]=satoshi@400,500,700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Cabinet Grotesk"', 'sans-serif'],
+            sans: ['"Satoshi"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="antialiased selection:bg-[#ffe17c] selection:text-black">
+  <div id="site-header"></div>
+
+  <main class="pt-32 md:pt-20 min-h-screen bg-white">
+    <section class="bg-[#171e19] text-white py-20 border-b-2 border-black">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-16 space-y-3">
+          <span class="inline-block bg-white text-black border-2 border-black px-3 py-1 rounded-full text-xs font-bold">3 SIMPLE STEPS</span>
+          <h1 class="font-display text-5xl sm:text-6xl font-extrabold">How It Works</h1>
+          <p class="text-base text-[#b7c6c2]">From an overwhelming 4-hour video to a focused, gamified study path in seconds.</p>
+        </div>
+        <div class="relative grid grid-cols-1 md:grid-cols-3 gap-10">
+          <div class="hidden md:block absolute top-12 left-[16%] right-[16%] h-1 bg-[#2e3831]"></div>
+          <div class="relative flex flex-col items-center text-center space-y-4">
+            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 border-[#b7c6c2] flex items-center justify-center font-display text-3xl font-extrabold z-10">1</div>
+            <h3 class="font-display text-2xl font-extrabold">Paste Video or Playlist</h3>
+            <p class="text-sm text-[#b7c6c2]">Use AUTO (AI) to split the full duration into real chapters, or choose Manual / Playlist batching.</p>
+          </div>
+          <div class="relative flex flex-col items-center text-center space-y-4">
+            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 flex items-center justify-center font-display text-3xl font-extrabold z-10" style="border-color: var(--dominant); color: var(--dominant);">2</div>
+            <h3 class="font-display text-2xl font-extrabold">Watch One Locked Part</h3>
+            <p class="text-sm text-[#b7c6c2]">Each part clips the video to its exact window. Next parts stay locked until you finish or pass the placement test.</p>
+          </div>
+          <div class="relative flex flex-col items-center text-center space-y-4">
+            <div class="w-24 h-24 rounded-full bg-[#171e19] border-4 border-white flex items-center justify-center font-display text-3xl font-extrabold z-10">3</div>
+            <h3 class="font-display text-2xl font-extrabold">Celebrate & Unlock Next</h3>
+            <p class="text-sm text-[#b7c6c2]">When a part finishes, earn +50 XP with a confetti celebration and smoothly unlock the next milestone.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sage-card py-20 border-b-2 border-black">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <h2 class="font-display text-4xl font-extrabold text-center mb-12">Loved by learners</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="surface-card border-2 border-black rounded-tr-3xl rounded-bl-3xl rounded-tl-[2px] rounded-br-[2px] p-6 shadow-hard-4 space-y-3 card-lift">
+            <div class="text-[#ffbc2e] text-lg">★★★★★</div>
+            <p class="text-sm font-medium">"Locking Part 2 until I finish Part 1 completely killed my habit of jumping ahead and quitting halfway."</p>
+            <p class="text-xs font-bold">— Maya R., Frontend Dev</p>
+          </div>
+          <div class="surface-card border-2 border-black rounded-tr-3xl rounded-bl-3xl rounded-tl-[2px] rounded-br-[2px] p-6 shadow-hard-4 space-y-3 card-lift">
+            <div class="text-[#ffbc2e] text-lg">★★★★★</div>
+            <p class="text-sm font-medium">"The 6-hour and 8-hour sprint schedule options actually fit how students cram before exams."</p>
+            <p class="text-xs font-bold">— Alex K., CS Student</p>
+          </div>
+          <div class="surface-card border-2 border-black rounded-tr-3xl rounded-bl-3xl rounded-tl-[2px] rounded-br-[2px] p-6 shadow-hard-4 space-y-3 card-lift">
+            <div class="text-[#ffbc2e] text-lg">★★★★★</div>
+            <p class="text-sm font-medium">"Turning a 4-hour Python video into real chapter parts with breaks made finishing it effortless."</p>
+            <p class="text-xs font-bold">— Priya S., Data Analyst</p>
+          </div>
+        </div>
+        <div class="text-center mt-12 flex flex-wrap justify-center gap-4">
+          <a href="/" class="nb-btn-lg nb-btn-black px-8 py-4 text-base font-bold no-underline">Try It Free →</a>
+          <a href="/courses" class="nb-btn nb-btn-white px-7 py-4 text-base font-bold no-underline">View My Courses</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="/static/common.js"></script>
+  <script>
+    renderSharedShell('how-it-works');
+    renderSharedFooter();
+  </script>
+</body>
+</html>

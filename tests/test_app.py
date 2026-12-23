@@ -196,3 +196,67 @@ def test_playlist_extraction_and_timed_grouping():
     assert len(lessons) == 5
     assert lessons[2]["youtube_id"] == "vid00000002"
     assert len(breaks) >= 1
+
+
+def test_standalone_pages_render():
+    with TestClient(app) as client:
+        for route, marker in [
+            ("/", "Turn YouTube into"),
+            ("/courses", "My Courses"),
+            ("/features", "Everything you need to finish"),
+            ("/how-it-works", "How It Works"),
+            ("/player", "Sequential Focus Lock"),
+        ]:
+            res = client.get(route)
+            assert res.status_code == 200, f"Route {route} failed"
+            assert marker in res.text, f"Missing marker on {route}"
+
+
+def test_four_hour_video_splits_full_duration():
+    from learnit.course_engine import _parse_chapters_from_description
+
+    desc = "\n".join([
+        "0:00 Introduction",
+        "0:30:00 Variables and Data Types",
+        "1:15:00 Control Flow",
+        "2:00:00 Functions and Modules",
+        "3:00:00 OOP Deep Dive",
+    ])
+    chapters = _parse_chapters_from_description(desc)
+    assert len(chapters) == 5
+
+    # Even with NO transcript (e.g. cloud IP blocked captions), full 4h (14400s) MUST be covered
+    course_with_ch = build_course_from_transcript(
+        "fourhr12345",
+        {
+            "title": "4 Hour Full Course",
+            "channel": "Teacher",
+            "thumbnail_url": "http://x/y.jpg",
+            "duration_sec": 14400,
+            "chapters": chapters,
+        },
+        [],
+    )
+    lessons_ch = [l for m in course_with_ch["modules"] for l in m["lessons"] if l["type"] == "lesson"]
+    covered_sec_ch = sum(l["end_sec"] - l["start_sec"] for l in lessons_ch)
+    assert course_with_ch["duration_label"] == "4:00:00"
+    assert covered_sec_ch == 14400
+    assert len(lessons_ch) == 5
+
+    # Even with NO transcript AND NO chapters, full 4h MUST still be split completely
+    course_bare = build_course_from_transcript(
+        "fourhr99999",
+        {
+            "title": "4 Hour Bare Video",
+            "channel": "Teacher",
+            "thumbnail_url": "http://x/y.jpg",
+            "duration_sec": 14400,
+            "chapters": [],
+        },
+        [],
+    )
+    lessons_bare = [l for m in course_bare["modules"] for l in m["lessons"] if l["type"] == "lesson"]
+    covered_sec_bare = sum(l["end_sec"] - l["start_sec"] for l in lessons_bare)
+    assert covered_sec_bare == 14400
+    assert len(lessons_bare) >= 10
+    assert len(course_bare["modules"]) >= 4

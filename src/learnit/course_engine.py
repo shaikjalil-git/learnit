@@ -149,8 +149,8 @@ def build_course_from_playlist(
     def _flush_module(items: List[Dict[str, Any]], idx: int, add_break: bool) -> None:
         if not items:
             return
-        start_name = re.sub(r"^\d+[\.\)\-\s]+", "", items[0]["title"]).strip()[:28]
-        end_name = re.sub(r"^\d+[\.\)\-\s]+", "", items[-1]["title"]).strip()[:28]
+        start_name = _trim_label(re.sub(r"^\d+[\.\)\-\s]+", "", items[0]["title"]).strip(), 28)
+        end_name = _trim_label(re.sub(r"^\d+[\.\)\-\s]+", "", items[-1]["title"]).strip(), 28)
         mod_title = (
             f"{start_name} → {end_name}"
             if len(items) > 1 and start_name.lower() != end_name.lower()
@@ -286,16 +286,155 @@ def _parse_timestamp_str(ts_str: str) -> int:
     return 0
 
 
+def _parse_iso_duration(iso_str: str) -> int:
+    """Parse ISO-8601 duration like 'PT4H26M52S' into seconds."""
+    if not iso_str:
+        return 0
+    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso_str.strip())
+    if not m:
+        return 0
+    h = int(m.group(1) or 0)
+    mins = int(m.group(2) or 0)
+    s = int(m.group(3) or 0)
+    return h * 3600 + mins * 60 + s
+
+
+def _parse_chapters_from_description(description: str) -> List[Dict[str, Any]]:
+    """Extract timestamped chapters from a YouTube description.
+
+    Handles formats like:
+      0:00 Introduction
+      ⌨️ (0:00:00) Introduction
+      1:15:30 - Functions and Loops
+      • 12:34 Data Types
+    """
+    if not description:
+        return []
+    chapters: List[Dict[str, Any]] = []
+    seen_ts = set()
+    line_pat = re.compile(
+        r"^(?:[^\w\(\d]{0,6}\s*)?\(?((?:\d{1,2}:)?\d{1,2}:\d{2})\)?\s*[-–—:|•]?\s*(.+?)\s*$"
+    )
+    for raw_line in description.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        m = line_pat.match(line)
+        if not m:
+            continue
+        ts_str, raw_title = m.group(1), m.group(2)
+        start_sec = _parse_timestamp_str(ts_str)
+        title = re.sub(r"\s*[\(\[\{]?\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b[\)\]\}]?\s*$", "", raw_title)
+        title = re.sub(r"^[-–—:|•\s]+", "", title).strip()
+        title = re.sub(r"^(\d+)\.{2,}\s*", r"\1. ", title)
+        if not title or len(title) < 2 or title.startswith("http"):
+            continue
+        if start_sec in seen_ts:
+            continue
+        seen_ts.add(start_sec)
+        chapters.append({"title": title[:70], "start_sec": start_sec})
+    chapters.sort(key=lambda c: c["start_sec"])
+    return chapters if len(chapters) >= 2 else []
+
+
+def _extract_json_after_marker(html: str, marker: str) -> Optional[Dict[str, Any]]:
+    """Safely extract a balanced JSON object following a JS variable assignment marker."""
+    idx = html.find(marker)
+    if idx < 0:
+        return None
+    start = html.find("{", idx + len(marker))
+    if start < 0:
+        return None
+    depth = 0
+    in_str = False
+    escape = False
+    for i in range(start, len(html)):
+        ch = html[i]
+        if in_str:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(html[start : i + 1])
+                    except Exception:
+                        return None
+    return None
+
+
+def _trim_label(text: str, max_len: int = 30) -> str:
+    """Trim text cleanly at a word boundary without cutting words in half."""
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(" ,-–—:&/")
+    return cut if len(cut) >= max_len // 2 else cleaned[:max_len].rstrip()
+
+
+def _group_chapters_to_range(
+    chapters: List[Dict[str, Any]],
+    total_duration: int,
+    max_parts: int,
+) -> List[Dict[str, Any]]:
+    """Group chapters into at most max_parts balanced segments spanning 0..total_duration."""
+    if not chapters:
+        return []
+    # Deduplicate and compute end_sec for every chapter
+    ordered = sorted(chapters, key=lambda c: c["start_sec"])
+    if ordered[0]["start_sec"] > 60:
+        ordered.insert(0, {"title": "Introduction", "start_sec": 0})
+    enriched = []
+    for i, ch in enumerate(ordered):
+        start_s = int(ch["start_sec"])
+        end_s = int(ordered[i + 1]["start_sec"]) if i + 1 < len(ordered) else max(total_duration, start_s + 300)
+        if end_s <= start_s:
+            continue
+        enriched.append({"title": ch["title"], "start_sec": start_s, "end_sec": end_s})
+
+    if len(enriched) <= max_parts:
+        return enriched
+
+    # Merge neighboring chapters evenly into max_parts buckets
+    grouped = []
+    chunk_size = len(enriched) / max_parts
+    for i in range(max_parts):
+        a = int(round(i * chunk_size))
+        b = int(round((i + 1) * chunk_size))
+        if b <= a:
+            continue
+        span = enriched[a:b]
+        first_t = span[0]["title"].strip()
+        last_t = span[-1]["title"].strip()
+        if len(span) == 1 or first_t.lower() == last_t.lower():
+            title = _trim_label(first_t, 52)
+        else:
+            title = f"{_trim_label(first_t, 28)} → {_trim_label(last_t, 28)}"
+        grouped.append({"title": title, "start_sec": span[0]["start_sec"], "end_sec": span[-1]["end_sec"]})
+    return grouped
+
+
 async def fetch_youtube_metadata(video_id: str) -> Dict[str, Any]:
-    """Fetch title, channel, and video chapters (if present) without any API key."""
+    """Fetch title, channel, REAL duration_sec, and chapters without any API key."""
     title = f"YouTube Course ({video_id})"
     channel = "YouTube Creator"
+    duration_sec = 0
+    description = ""
     chapters: List[Dict[str, Any]] = []
 
     oembed_url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
-    watch_url = f"https://www.youtube.com/watch?v={video_id}"
+    watch_url = f"https://www.youtube.com/watch?v={video_id}&hl=en"
 
-    async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
         try:
             resp = await client.get(oembed_url)
             if resp.status_code == 200:
@@ -305,18 +444,81 @@ async def fetch_youtube_metadata(video_id: str) -> Dict[str, Any]:
         except Exception:
             pass
 
-        # Extract chapters from watch page description / ytInitialData
         try:
-            page = await client.get(watch_url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9"})
+            page = await client.get(
+                watch_url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                    "Accept-Language": "en-US,en;q=0.9",
+                },
+                cookies={"CONSENT": "YES+cb.20210328-17-p0.en+FX+417"},
+            )
             if page.status_code == 200:
                 html = page.text
-                # Look for chapterRenderer JSON objects
-                chap_matches = re.findall(
-                    r'"chapterRenderer":\{"title":\{"simpleText":"([^"]+)"\},"timeRangeStartMillis":(\d+)',
-                    html,
-                )
-                for c_title, ms_str in chap_matches:
-                    chapters.append({"title": c_title.strip(), "start_sec": int(ms_str) // 1000})
+
+                # 1. Extract player response for REAL lengthSeconds & description
+                player_resp = _extract_json_after_marker(html, "var ytInitialPlayerResponse =")
+                if player_resp:
+                    vd = player_resp.get("videoDetails", {})
+                    if vd.get("title") and title.startswith("YouTube Course ("):
+                        title = vd["title"]
+                    if vd.get("author") and channel == "YouTube Creator":
+                        channel = vd["author"]
+                    if vd.get("lengthSeconds"):
+                        try:
+                            duration_sec = max(duration_sec, int(vd["lengthSeconds"]))
+                        except (TypeError, ValueError):
+                            pass
+                    if vd.get("shortDescription"):
+                        description = vd["shortDescription"]
+                    micro = player_resp.get("microformat", {}).get("playerMicroformatRenderer", {})
+                    if not duration_sec and micro.get("lengthSeconds"):
+                        try:
+                            duration_sec = max(duration_sec, int(micro["lengthSeconds"]))
+                        except (TypeError, ValueError):
+                            pass
+                    if not description and micro.get("description", {}).get("simpleText"):
+                        description = micro["description"]["simpleText"]
+
+                # 2. Regex fallbacks for REAL duration_sec
+                if not duration_sec:
+                    m_len = re.search(r'"lengthSeconds":"(\d+)"', html)
+                    if m_len:
+                        duration_sec = int(m_len.group(1))
+                if not duration_sec:
+                    m_ms = re.search(r'"approxDurationMs":"(\d+)"', html)
+                    if m_ms:
+                        duration_sec = int(m_ms.group(1)) // 1000
+                if not duration_sec:
+                    m_iso = re.search(r'itemprop="duration"\s+content="(PT[^"]+)"', html)
+                    if m_iso:
+                        duration_sec = _parse_iso_duration(m_iso.group(1))
+
+                # 3. Extract chapterRenderer objects from ytInitialData
+                chap_seen = set()
+                initial_data = _extract_json_after_marker(html, "var ytInitialData =")
+                if initial_data:
+                    for node in _walk_json(initial_data):
+                        if "chapterRenderer" in node:
+                            cr = node["chapterRenderer"]
+                            t_obj = cr.get("title", {})
+                            c_title = t_obj.get("simpleText") or (
+                                t_obj.get("runs", [{}])[0].get("text", "") if t_obj.get("runs") else ""
+                            )
+                            ms_val = cr.get("timeRangeStartMillis")
+                            if c_title and ms_val is not None:
+                                start_s = int(ms_val) // 1000
+                                if start_s not in chap_seen:
+                                    chap_seen.add(start_s)
+                                    chapters.append({"title": c_title.strip()[:70], "start_sec": start_s})
+                chapters.sort(key=lambda c: c["start_sec"])
+
+                # 4. Fallback: parse timestamped chapters from description (great for 4h courses!)
+                if len(chapters) < 2 and description:
+                    chapters = _parse_chapters_from_description(description)
+
+                if chapters and chapters[-1]["start_sec"] > duration_sec:
+                    duration_sec = chapters[-1]["start_sec"] + 300
         except Exception:
             pass
 
@@ -324,21 +526,31 @@ async def fetch_youtube_metadata(video_id: str) -> Dict[str, Any]:
         "title": title,
         "channel": channel,
         "thumbnail_url": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+        "duration_sec": duration_sec,
+        "description": description,
         "chapters": chapters,
     }
 
 
 def fetch_transcript(video_id: str) -> List[Dict[str, Any]]:
-    """Fetch full transcript segments [{text, start, duration}] if available."""
+    """Fetch full transcript segments [{text, start, duration}] with language fallbacks."""
     try:
         api = YouTubeTranscriptApi()
         if hasattr(api, "fetch"):
-            fetched = api.fetch(video_id)
+            try:
+                fetched = api.fetch(video_id, languages=["en", "en-US", "en-GB"])
+            except Exception:
+                # Fallback to any available transcript language (manual or auto-generated)
+                t_list = api.list(video_id)
+                first = next(iter(t_list), None)
+                if first is None:
+                    return []
+                fetched = first.fetch()
             return [
                 {"text": item.text, "start": float(item.start), "duration": float(item.duration)}
                 for item in fetched
             ]
-        raw = YouTubeTranscriptApi.get_transcript(video_id)
+        raw = YouTubeTranscriptApi.get_transcript(video_id, languages=["en", "en-US", "en-GB"])
         return [
             {"text": item["text"], "start": float(item["start"]), "duration": float(item["duration"])}
             for item in raw
@@ -506,6 +718,49 @@ async def _try_llm_structure(
     return None
 
 
+def _build_notes_from_transcript_slice(slice_segs: List[Dict[str, Any]], fallback_title: str, start_sec: int) -> List[Dict[str, Any]]:
+    if not slice_segs:
+        return [
+            {
+                "timestamp": start_sec,
+                "label": format_timestamp(start_sec),
+                "text": f"Key concepts for '{fallback_title}' — pause and capture takeaways in your scratchpad.",
+            }
+        ]
+    notes = []
+    step = max(1, len(slice_segs) // 3)
+    for j in range(0, len(slice_segs), step):
+        if len(notes) >= 3:
+            break
+        seg_slice = _clean_text(" ".join(s["text"] for s in slice_segs[j : j + 3]))
+        if len(seg_slice) > 155:
+            seg_slice = seg_slice[:152].rsplit(" ", 1)[0] + "..."
+        ts = int(slice_segs[j]["start"])
+        notes.append({"timestamp": ts, "label": format_timestamp(ts), "text": seg_slice})
+    return notes
+
+
+def _auto_module_count(lesson_count: int) -> int:
+    if lesson_count <= 4:
+        return 2
+    if lesson_count <= 8:
+        return 3
+    if lesson_count <= 14:
+        return 4
+    return 5
+
+
+def _auto_part_count(total_duration: int) -> int:
+    """Target ~12-18 min parts scaling smoothly up to 16 parts for long 4h+ courses."""
+    if total_duration <= 1200:
+        return 3
+    if total_duration <= 3600:
+        return max(3, min(6, round(total_duration / 720)))
+    if total_duration <= 10800:
+        return max(6, min(12, round(total_duration / 900)))
+    return max(10, min(16, round(total_duration / 1200)))
+
+
 def build_course_from_transcript(
     video_id: str,
     meta: Dict[str, Any],
@@ -514,112 +769,154 @@ def build_course_from_transcript(
     num_parts: Optional[int] = None,
     break_minutes: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Read the whole video transcript & chapters to produce topic-named modules and parts."""
+    """Read real duration, chapters, and full transcript to produce accurate, full-length course paths."""
     course_id = f"yt-{video_id}-{uuid.uuid4().hex[:6]}"
     chapters: List[Dict[str, Any]] = meta.get("chapters", [])
-    is_auto = num_modules is None and num_parts is None
-
-    if not transcript:
+    meta_duration = int(meta.get("duration_sec") or 0)
+    transcript_end = int(transcript[-1]["start"] + transcript[-1]["duration"]) if transcript else 0
+    chapter_end = (chapters[-1]["start_sec"] + 300) if chapters else 0
+    total_duration = max(meta_duration, transcript_end, chapter_end)
+    if total_duration <= 0:
         total_duration = 1800
-        count = max(2, min(12, num_parts)) if num_parts else (len(chapters) if 2 <= len(chapters) <= 12 else 4)
-        target_modules = max(1, min(8, num_modules)) if num_modules else (2 if count <= 4 else 3)
-        effective_break = 5 if (is_auto and break_minutes is None) else (break_minutes or 0)
-        step_sec = total_duration // count
-        lessons = []
-        for i in range(count):
-            ch_title = chapters[i]["title"] if i < len(chapters) else f"Core Topic {i + 1}"
-            start_s = chapters[i]["start_sec"] if i < len(chapters) else i * step_sec
-            lessons.append(
-                {
-                    "id": f"l-{i+1}",
-                    "type": "lesson",
-                    "title": ch_title,
-                    "start_sec": start_s,
-                    "end_sec": start_s + step_sec,
-                    "duration": f"{max(1, step_sec // 60)}m",
-                    "summary": f"Focused breakdown of {ch_title} from {meta['title']}.",
-                    "notes": [
-                        {
-                            "timestamp": start_s,
-                            "label": format_timestamp(start_s),
-                            "text": f"Key takeaway for {ch_title} — review examples and core principles.",
-                        }
-                    ],
-                    "quiz": _build_quiz_for_segment(ch_title, [ch_title], start_s),
-                }
-            )
-    else:
-        last_seg = transcript[-1]
-        total_duration = int(last_seg["start"] + last_seg["duration"])
-        if num_parts:
-            count = max(2, min(16, num_parts))
-        elif 3 <= len(chapters) <= 14:
-            # AUTO mode: align parts to the creator's real chapters when available
-            count = len(chapters)
-        else:
-            # AUTO mode: ~12 minutes per bite-sized part, between 3 and 10 parts
-            count = max(3, min(10, round(total_duration / 720) or 4))
 
-        target_modules = (
-            max(1, min(8, num_modules))
-            if num_modules
-            else (2 if count <= 4 else 3 if count <= 8 else 4)
-        )
-        effective_break = (
-            5 if (is_auto and break_minutes is None and total_duration >= 1500) else (break_minutes or 0)
-        )
+    is_auto = num_modules is None and num_parts is None
+    lessons: List[Dict[str, Any]] = []
 
-        # Read the ENTIRE video transcript first to build global concept frequencies
+    if transcript:
+        # Global concept frequency across the ENTIRE video for topic naming
         whole_video_tokens = re.findall(
             r"\b[a-zA-Z][a-zA-Z0-9+#]{2,}\b",
             " ".join(_clean_text(s["text"]) for s in transcript).lower(),
         )
         global_counts = Counter(t for t in whole_video_tokens if t not in STOPWORDS)
 
-        chunk_size = max(1, len(transcript) // count)
-        lessons = []
-        for i in range(count):
-            chunk = transcript[i * chunk_size : (i + 1) * chunk_size if i < count - 1 else len(transcript)]
-            if not chunk:
-                continue
-            start_sec = int(chunk[0]["start"])
-            end_sec = int(chunk[-1]["start"] + chunk[-1]["duration"])
-            dur_min = max(1, (end_sec - start_sec) // 60)
-
-            chunk_text = " ".join(_clean_text(s["text"]) for s in chunk)
-            concepts = _extract_top_concepts(chunk_text, global_counts, top_n=3)
-            part_title = _synthesize_part_title(i, chunk_text, start_sec, end_sec, chapters, global_counts)
-
-            notes = []
-            step = max(1, len(chunk) // 3)
-            for j in range(0, len(chunk), step):
-                if len(notes) >= 3:
-                    break
-                seg_slice = _clean_text(" ".join(s["text"] for s in chunk[j : j + 3]))
-                if len(seg_slice) > 150:
-                    seg_slice = seg_slice[:147].rsplit(" ", 1)[0] + "..."
-                ts = int(chunk[j]["start"])
-                notes.append(
+        if is_auto and 3 <= len(chapters) <= 24:
+            # Align directly to the creator's REAL chapter timestamps
+            chapter_spans = _group_chapters_to_range(chapters, total_duration, max_parts=16)
+            for i, span in enumerate(chapter_spans):
+                s_sec, e_sec = span["start_sec"], span["end_sec"]
+                dur_min = max(1, round((e_sec - s_sec) / 60))
+                slice_segs = [s for s in transcript if s_sec <= s["start"] < e_sec]
+                chunk_text = " ".join(_clean_text(s["text"]) for s in slice_segs)
+                concepts = _extract_top_concepts(chunk_text, global_counts, top_n=3) if chunk_text else [span["title"]]
+                lessons.append(
                     {
-                        "timestamp": ts,
-                        "label": format_timestamp(ts),
-                        "text": seg_slice,
+                        "id": f"l-{i+1}",
+                        "type": "lesson",
+                        "title": span["title"],
+                        "start_sec": s_sec,
+                        "end_sec": e_sec,
+                        "duration": f"{dur_min}m",
+                        "summary": _synthesize_summary(chunk_text, span["title"], concepts)
+                        if chunk_text
+                        else f"Deep dive into {span['title']} ({format_timestamp(s_sec)} – {format_timestamp(e_sec)}).",
+                        "notes": _build_notes_from_transcript_slice(slice_segs, span["title"], s_sec),
+                        "quiz": _build_quiz_for_segment(span["title"], concepts, s_sec),
                     }
                 )
+        else:
+            count = max(2, min(16, num_parts)) if num_parts else _auto_part_count(total_duration)
+            step_sec = total_duration / count
+            for i in range(count):
+                s_sec = int(round(i * step_sec))
+                e_sec = int(round((i + 1) * step_sec)) if i < count - 1 else total_duration
+                dur_min = max(1, round((e_sec - s_sec) / 60))
+                slice_segs = [s for s in transcript if s_sec <= s["start"] < e_sec]
+                chunk_text = " ".join(_clean_text(s["text"]) for s in slice_segs)
+                concepts = _extract_top_concepts(chunk_text, global_counts, top_n=3) if chunk_text else []
+                part_title = _synthesize_part_title(i, chunk_text, s_sec, e_sec, chapters, global_counts)
+                lessons.append(
+                    {
+                        "id": f"l-{i+1}",
+                        "type": "lesson",
+                        "title": part_title,
+                        "start_sec": s_sec,
+                        "end_sec": e_sec,
+                        "duration": f"{dur_min}m",
+                        "summary": _synthesize_summary(chunk_text, part_title, concepts)
+                        if chunk_text
+                        else f"Focused walkthrough on {part_title} ({format_timestamp(s_sec)} – {format_timestamp(e_sec)}).",
+                        "notes": _build_notes_from_transcript_slice(slice_segs, part_title, s_sec),
+                        "quiz": _build_quiz_for_segment(part_title, concepts, s_sec),
+                    }
+                )
+    elif len(chapters) >= 2:
+        # No transcript (e.g. cloud IP blocked captions), BUT we have REAL chapters & duration!
+        max_p = max(2, min(16, num_parts)) if num_parts else 16
+        chapter_spans = _group_chapters_to_range(chapters, total_duration, max_parts=max_p)
+        if num_parts and len(chapters) < num_parts:
+            # Slice full duration evenly, labeling each window by nearest/overlapping chapter
+            step_sec = total_duration / num_parts
+            chapter_spans = []
+            for i in range(num_parts):
+                s_sec = int(round(i * step_sec))
+                e_sec = int(round((i + 1) * step_sec)) if i < num_parts - 1 else total_duration
+                active_ch = [c["title"] for c in chapters if c["start_sec"] <= s_sec]
+                t_label = active_ch[-1] if active_ch else f"Section {i + 1}"
+                chapter_spans.append({"title": t_label, "start_sec": s_sec, "end_sec": e_sec})
 
+        for i, span in enumerate(chapter_spans):
+            s_sec, e_sec = span["start_sec"], span["end_sec"]
+            dur_min = max(1, round((e_sec - s_sec) / 60))
             lessons.append(
                 {
                     "id": f"l-{i+1}",
                     "type": "lesson",
-                    "title": part_title,
-                    "start_sec": start_sec,
-                    "end_sec": end_sec,
+                    "title": span["title"],
+                    "start_sec": s_sec,
+                    "end_sec": e_sec,
                     "duration": f"{dur_min}m",
-                    "summary": _synthesize_summary(chunk_text, part_title, concepts),
-                    "notes": notes,
-                    "quiz": _build_quiz_for_segment(part_title, concepts, start_sec),
+                    "summary": f"Covers {span['title']} from {format_timestamp(s_sec)} to {format_timestamp(e_sec)} ({dur_min} min).",
+                    "notes": [
+                        {
+                            "timestamp": s_sec,
+                            "label": format_timestamp(s_sec),
+                            "text": f"Section starts here: {span['title']} — focus on core definitions and examples.",
+                        },
+                        {
+                            "timestamp": s_sec + max(60, (e_sec - s_sec) // 2),
+                            "label": format_timestamp(s_sec + max(60, (e_sec - s_sec) // 2)),
+                            "text": f"Midpoint checkpoint for {span['title']} — pause and test what you just learned.",
+                        },
+                    ],
+                    "quiz": _build_quiz_for_segment(span["title"], [span["title"]], s_sec),
                 }
             )
+    else:
+        # Neither transcript nor chapters available: STILL use REAL total_duration!
+        count = max(2, min(16, num_parts)) if num_parts else _auto_part_count(total_duration)
+        step_sec = total_duration / count
+        for i in range(count):
+            s_sec = int(round(i * step_sec))
+            e_sec = int(round((i + 1) * step_sec)) if i < count - 1 else total_duration
+            dur_min = max(1, round((e_sec - s_sec) / 60))
+            label = f"Part {i + 1}: {format_timestamp(s_sec)} – {format_timestamp(e_sec)}"
+            lessons.append(
+                {
+                    "id": f"l-{i+1}",
+                    "type": "lesson",
+                    "title": label,
+                    "start_sec": s_sec,
+                    "end_sec": e_sec,
+                    "duration": f"{dur_min}m",
+                    "summary": f"Covers minutes {format_timestamp(s_sec)} to {format_timestamp(e_sec)} ({dur_min} min) of {meta['title']}.",
+                    "notes": [
+                        {
+                            "timestamp": s_sec,
+                            "label": format_timestamp(s_sec),
+                            "text": f"Watch segment {i + 1} ({format_timestamp(s_sec)} – {format_timestamp(e_sec)}) and jot down key concepts.",
+                        }
+                    ],
+                    "quiz": _build_quiz_for_segment(label, [meta["title"]], s_sec),
+                }
+            )
+
+    target_modules = (
+        max(1, min(8, num_modules)) if num_modules else _auto_module_count(len(lessons))
+    )
+    effective_break = (
+        5 if (is_auto and break_minutes is None and total_duration >= 1500) else (break_minutes or 0)
+    )
 
     # Distribute lessons across target_modules and name each Module from its lessons
     modules = []
@@ -631,10 +928,10 @@ def build_course_from_transcript(
         if not mod_lessons:
             continue
 
-        mod_theme = mod_lessons[0]["title"].split("&")[0].strip()
+        mod_theme = _trim_label(re.split(r"\s*(?:→|&)\s*", mod_lessons[0]["title"])[0], 24)
         if len(mod_lessons) > 1:
-            end_theme = mod_lessons[-1]["title"].split("&")[-1].strip()
-            mod_title = f"{mod_theme} to {end_theme}" if mod_theme != end_theme else mod_theme
+            end_theme = _trim_label(re.split(r"\s*(?:→|&)\s*", mod_lessons[-1]["title"])[-1], 24)
+            mod_title = f"{mod_theme} → {end_theme}" if mod_theme.lower() != end_theme.lower() else mod_theme
         else:
             mod_title = mod_theme
 
