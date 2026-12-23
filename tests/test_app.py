@@ -94,3 +94,51 @@ def test_topic_naming_skips_filler_lines():
     assert len(titles) == 2
     assert "Hey guys" not in titles[0]
     assert any(l["type"] == "break" for m in course["modules"] for l in m["lessons"])
+
+
+def test_user_auth_and_course_isolation():
+    with TestClient(app) as alice, TestClient(app) as bob:
+        # Register Alice
+        r1 = alice.post(
+            "/api/auth/register",
+            json={"name": "Alice", "email": "alice@example.com", "password": "secret123"},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["user"]["name"] == "Alice"
+
+        # Duplicate email blocked
+        r_dup = alice.post(
+            "/api/auth/register",
+            json={"name": "Alice2", "email": "alice@example.com", "password": "secret123"},
+        )
+        assert r_dup.status_code == 409
+
+        # Session check
+        assert alice.get("/api/auth/me").json()["user"]["email"] == "alice@example.com"
+
+        # Logout and re-login
+        alice.post("/api/auth/logout")
+        assert alice.get("/api/auth/me").json()["user"] is None
+        r_login = alice.post(
+            "/api/auth/login",
+            json={"email": "alice@example.com", "password": "secret123"},
+        )
+        assert r_login.status_code == 200
+
+        # Bob creates an account and should not be able to delete Alice's private course
+        bob.post(
+            "/api/auth/register",
+            json={"name": "Bob", "email": "bob@example.com", "password": "secret123"},
+        )
+        # Save a private course owned by Alice directly via database
+        from learnit import database
+        alice_id = r1.json()["user"]["id"]
+        sample = build_course_from_transcript(
+            "abc12345678",
+            {"title": "Alice Private", "channel": "Ch", "thumbnail_url": "http://x/y.jpg", "chapters": []},
+            [],
+        )
+        database.save_course(sample, owner_id=alice_id)
+
+        assert bob.get(f"/api/courses/{sample['id']}").status_code == 403
+        assert alice.get(f"/api/courses/{sample['id']}").status_code == 200

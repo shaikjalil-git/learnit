@@ -4,13 +4,13 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import database
+from . import auth, database
 from .course_engine import (
     _try_llm_structure,
     build_course_from_transcript,
@@ -58,6 +58,17 @@ class GenerateRequest(BaseModel):
     break_minutes: int = Field(default=0, ge=0, le=60)
 
 
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    email: str = Field(..., min_length=5, max_length=120)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=120)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
 class StructureUpdate(BaseModel):
     modules: List[Dict[str, Any]]
 
@@ -70,6 +81,31 @@ class ProgressUpdate(BaseModel):
     daily_minutes: int = 30
 
 
+def get_current_user(request: Request) -> Optional[Dict[str, Any]]:
+    token = request.cookies.get(auth.SESSION_COOKIE)
+    return auth.verify_session_token(token)
+
+
+def _set_session_cookie(response: Response, user: Dict[str, Any]) -> None:
+    token = auth.create_session_token(user)
+    response.set_cookie(
+        key=auth.SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=auth.SESSION_TTL_SEC,
+    )
+
+
+def _assert_course_access(course: Optional[Dict[str, Any]], user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    owner_id = course.get("owner_id")
+    if owner_id and (not user or owner_id != user["id"]):
+        raise HTTPException(status_code=403, detail="Not authorized to access this course")
+    return course
+
+
 @app.get("/health")
 def health_check() -> Dict[str, Any]:
     return {"status": "ok", "courses": len(database.list_courses())}
@@ -80,21 +116,54 @@ def serve_home() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.post("/api/auth/register")
+def register(req: RegisterRequest, response: Response) -> Dict[str, Any]:
+    if "@" not in req.email or "." not in req.email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    pw_hash = auth.hash_password(req.password)
+    user = database.create_user(req.name, req.email, pw_hash)
+    if not user:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    _set_session_cookie(response, user)
+    return {"user": user}
+
+
+@app.post("/api/auth/login")
+def login(req: LoginRequest, response: Response) -> Dict[str, Any]:
+    record = database.get_user_by_email(req.email)
+    if not record or not auth.verify_password(req.password, record["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    user = {"id": record["id"], "name": record["name"], "email": record["email"]}
+    _set_session_cookie(response, user)
+    return {"user": user}
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response) -> Dict[str, str]:
+    response.delete_cookie(auth.SESSION_COOKIE)
+    return {"status": "ok"}
+
+
+@app.get("/api/auth/me")
+def me(request: Request) -> Dict[str, Any]:
+    return {"user": get_current_user(request)}
+
+
 @app.get("/api/courses")
-def get_courses() -> List[Dict[str, Any]]:
-    return database.list_courses()
+def get_courses(request: Request) -> List[Dict[str, Any]]:
+    user = get_current_user(request)
+    return database.list_courses(user_id=user["id"] if user else None)
 
 
 @app.get("/api/courses/{course_id}")
-def get_course_detail(course_id: str) -> Dict[str, Any]:
-    course = database.get_course(course_id)
-    if not course:
-        raise HTTPException(status_code=404, detail="Course not found")
-    return course
+def get_course_detail(course_id: str, request: Request) -> Dict[str, Any]:
+    user = get_current_user(request)
+    return _assert_course_access(database.get_course(course_id), user)
 
 
 @app.post("/api/courses/generate")
-async def generate_course(req: GenerateRequest) -> Dict[str, Any]:
+async def generate_course(req: GenerateRequest, request: Request) -> Dict[str, Any]:
+    user = get_current_user(request)
     video_id = extract_youtube_id(req.url)
     if not video_id:
         raise HTTPException(
@@ -119,7 +188,6 @@ async def generate_course(req: GenerateRequest) -> Dict[str, Any]:
             num_parts=req.num_parts or 4,
         )
         if llm_data and llm_data.get("modules"):
-            # Apply LLM-generated topic titles and summaries onto the structured course
             flat_llm = [l for m in llm_data["modules"] for l in m.get("lessons", [])]
             idx = 0
             for m_idx, m in enumerate(course["modules"]):
@@ -132,29 +200,31 @@ async def generate_course(req: GenerateRequest) -> Dict[str, Any]:
                         if flat_llm[idx].get("summary"):
                             l["summary"] = flat_llm[idx]["summary"]
                         idx += 1
-    database.save_course(course)
+    owner_id = user["id"] if user else None
+    course["owner_id"] = owner_id
+    database.save_course(course, owner_id=owner_id)
     return course
 
 
 @app.post("/api/courses/{course_id}/progress")
-def save_progress(course_id: str, req: ProgressUpdate) -> Dict[str, str]:
-    ok = database.update_progress(course_id, req.model_dump())
-    if not ok:
-        raise HTTPException(status_code=404, detail="Course not found")
+def save_progress(course_id: str, req: ProgressUpdate, request: Request) -> Dict[str, str]:
+    user = get_current_user(request)
+    _assert_course_access(database.get_course(course_id), user)
+    database.update_progress(course_id, req.model_dump())
     return {"status": "ok"}
 
 
 @app.put("/api/courses/{course_id}/structure")
-def save_structure(course_id: str, req: StructureUpdate) -> Dict[str, str]:
-    ok = database.update_structure(course_id, req.modules)
-    if not ok:
-        raise HTTPException(status_code=404, detail="Course not found")
+def save_structure(course_id: str, req: StructureUpdate, request: Request) -> Dict[str, str]:
+    user = get_current_user(request)
+    _assert_course_access(database.get_course(course_id), user)
+    database.update_structure(course_id, req.modules)
     return {"status": "ok"}
 
 
 @app.delete("/api/courses/{course_id}")
-def remove_course(course_id: str) -> Dict[str, str]:
-    ok = database.delete_course(course_id)
-    if not ok:
-        raise HTTPException(status_code=404, detail="Course not found")
+def remove_course(course_id: str, request: Request) -> Dict[str, str]:
+    user = get_current_user(request)
+    _assert_course_access(database.get_course(course_id), user)
+    database.delete_course(course_id)
     return {"status": "deleted"}

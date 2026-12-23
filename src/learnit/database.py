@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -21,8 +22,20 @@ def init_db() -> None:
     with get_conn() as conn:
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS courses (
                 id TEXT PRIMARY KEY,
+                owner_id TEXT,
                 title TEXT NOT NULL,
                 channel TEXT NOT NULL,
                 youtube_id TEXT NOT NULL,
@@ -35,21 +48,66 @@ def init_db() -> None:
             )
             """
         )
+        # Safely migrate existing courses table if owner_id is missing
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(courses)").fetchall()}
+        if "owner_id" not in cols:
+            conn.execute("ALTER TABLE courses ADD COLUMN owner_id TEXT")
         conn.commit()
     seed_sample_courses()
 
 
-def list_courses() -> List[Dict[str, Any]]:
+def create_user(name: str, email: str, password_hash: str) -> Optional[Dict[str, Any]]:
+    user_id = f"u-{uuid.uuid4().hex[:10]}"
+    normalized = email.strip().lower()
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT INTO users (id, name, email, password_hash) VALUES (?, ?, ?, ?)",
+                (user_id, name.strip(), normalized, password_hash),
+            )
+            conn.commit()
+        return {"id": user_id, "name": name.strip(), "email": normalized}
+    except sqlite3.IntegrityError:
+        return None
+
+
+def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
     with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT id, title, channel, youtube_id, thumbnail_url, duration_label, description, progress_json, created_at FROM courses ORDER BY created_at DESC"
-        ).fetchall()
+        row = conn.execute(
+            "SELECT id, name, email, password_hash FROM users WHERE email = ?",
+            (email.strip().lower(),),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def list_courses(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    with get_conn() as conn:
+        if user_id:
+            rows = conn.execute(
+                """
+                SELECT id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, progress_json, created_at
+                FROM courses
+                WHERE owner_id IS NULL OR owner_id = ?
+                ORDER BY created_at DESC
+                """,
+                (user_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, progress_json, created_at
+                FROM courses
+                WHERE owner_id IS NULL
+                ORDER BY created_at DESC
+                """
+            ).fetchall()
     result = []
     for r in rows:
         progress = json.loads(r["progress_json"])
         result.append(
             {
                 "id": r["id"],
+                "owner_id": r["owner_id"],
                 "title": r["title"],
                 "channel": r["channel"],
                 "youtube_id": r["youtube_id"],
@@ -72,6 +130,7 @@ def get_course(course_id: str) -> Optional[Dict[str, Any]]:
     progress = json.loads(row["progress_json"])
     return {
         "id": row["id"],
+        "owner_id": row["owner_id"],
         "title": row["title"],
         "channel": row["channel"],
         "youtube_id": row["youtube_id"],
@@ -85,7 +144,7 @@ def get_course(course_id: str) -> Optional[Dict[str, Any]]:
     }
 
 
-def save_course(course: Dict[str, Any]) -> None:
+def save_course(course: Dict[str, Any], owner_id: Optional[str] = None) -> None:
     data_json = json.dumps(
         {
             "modules": course["modules"],
@@ -97,11 +156,12 @@ def save_course(course: Dict[str, Any]) -> None:
         conn.execute(
             """
             INSERT OR REPLACE INTO courses
-            (id, title, channel, youtube_id, thumbnail_url, duration_label, description, data_json, progress_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, owner_id, title, channel, youtube_id, thumbnail_url, duration_label, description, data_json, progress_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 course["id"],
+                owner_id,
                 course["title"],
                 course["channel"],
                 course["youtube_id"],

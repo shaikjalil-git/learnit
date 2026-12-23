@@ -35,9 +35,10 @@ learnit/
 ├── src/
 │   └── learnit/
 │       ├── __init__.py
-│       ├── main.py             # FastAPI app, security headers, CORS, /health & API routes
+│       ├── auth.py             # scrypt password hashing & HMAC-SHA256 session cookies
+│       ├── main.py             # FastAPI app, auth routes, security headers, CORS & API
 │       ├── course_engine.py    # YouTube chapter/transcript parser & topic-naming engine
-│       └── database.py         # SQLite WAL persistence & sample course seeding
+│       └── database.py         # SQLite WAL persistence, users & user-scoped courses
 ├── static/
 │   └── index.html              # Responsive Neo-Brutalist frontend (Light/Dark + Color Picker)
 ├── tests/
@@ -96,6 +97,10 @@ web: PYTHONPATH=src uvicorn learnit.main:app --host 0.0.0.0 --port ${PORT:-8000}
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Health check & stored course count |
+| `POST` | `/api/auth/register` | Create a free user account & set session cookie |
+| `POST` | `/api/auth/login` | Sign in with email & password |
+| `POST` | `/api/auth/logout` | Clear session cookie |
+| `GET` | `/api/auth/me` | Get current authenticated user (or `null` for guests) |
 | `GET` | `/api/courses` | List all courses |
 | `GET` | `/api/courses/{id}` | Get full course curriculum, notes, quizzes & progress |
 | `POST` | `/api/courses/generate` | Generate a structured course from a YouTube URL |

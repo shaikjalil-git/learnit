@@ -308,12 +308,16 @@
           🌙
         </button>
 
+        <!-- Auth Controls -->
+        <div id="auth-controls" class="flex items-center gap-2">
+          <button onclick="openAuthModal('login')" class="nb-btn nb-btn-black bg-black text-white px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer">
+            Sign In
+          </button>
+        </div>
+
         <button id="back-home-btn" onclick="showHome()" class="hidden nb-btn nb-btn-white px-4 py-2 text-sm font-bold cursor-pointer">
           ← Courses
         </button>
-        <a href="#hero-input" onclick="showHome()" class="nb-btn nb-btn-black bg-black text-white px-4 sm:px-5 py-2 text-xs sm:text-sm font-bold cursor-pointer">
-          100% Free
-        </a>
       </div>
     </div>
   </header>
@@ -781,7 +785,46 @@
     </div>
   </div>
 
+  <!-- AUTH MODAL (SIGN IN / REGISTER) -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-pop max-w-md w-full surface-card border-2 border-black rounded-2xl shadow-hard-12 p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-xs font-bold uppercase text-muted">100% Free Account</span>
+          <h3 id="auth-modal-title" class="font-display text-2xl font-extrabold">Welcome back</h3>
+        </div>
+        <button onclick="closeAuthModal()" class="text-2xl font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 p-1 muted-card border-2 border-black rounded-xl">
+        <button id="auth-tab-login" onclick="switchAuthMode('login')" class="py-2 text-xs font-bold rounded-[8px] nb-btn-accent cursor-pointer">Sign In</button>
+        <button id="auth-tab-register" onclick="switchAuthMode('register')" class="py-2 text-xs font-bold rounded-[8px] cursor-pointer">Create Account</button>
+      </div>
+
+      <form onsubmit="handleAuthSubmit(event)" class="space-y-3">
+        <div id="auth-name-wrap" class="hidden space-y-1">
+          <label class="text-xs font-bold uppercase text-muted">Full Name</label>
+          <input id="auth-name" type="text" placeholder="Alex Rivera" class="w-full border-2 border-black rounded-[10px] px-3.5 py-2.5 text-sm font-medium focus:outline-none" />
+        </div>
+        <div class="space-y-1">
+          <label class="text-xs font-bold uppercase text-muted">Email</label>
+          <input id="auth-email" type="email" required placeholder="you@example.com" class="w-full border-2 border-black rounded-[10px] px-3.5 py-2.5 text-sm font-medium focus:outline-none" />
+        </div>
+        <div class="space-y-1">
+          <label class="text-xs font-bold uppercase text-muted">Password</label>
+          <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full border-2 border-black rounded-[10px] px-3.5 py-2.5 text-sm font-medium focus:outline-none" />
+        </div>
+        <p id="auth-error" class="hidden text-red-500 text-xs font-bold"></p>
+        <button id="auth-submit-btn" type="submit" class="w-full nb-btn nb-btn-black bg-black text-white py-3 text-sm font-bold cursor-pointer">
+          Sign In →
+        </button>
+      </form>
+    </div>
+  </div>
+
   <script>
+    let currentUser = null;
+    let authMode = 'login';
     let currentCourse = null;
     let currentLesson = null;
     let draftModules = [];
@@ -1337,6 +1380,108 @@
 
     applyDarkUI(localStorage.getItem('learnit_dark_ui') === '1');
     setDominantColor(localStorage.getItem('learnit_dominant') || '#ffe17c');
+
+    async function loadAuthUser() {
+      try {
+        const res = await fetch('/api/auth/me');
+        const data = await res.json();
+        currentUser = data.user || null;
+      } catch {
+        currentUser = null;
+      }
+      renderAuthControls();
+    }
+
+    function renderAuthControls() {
+      const el = document.getElementById('auth-controls');
+      if (!el) return;
+      if (currentUser) {
+        el.innerHTML = `
+          <span class="hidden sm:inline-flex items-center gap-1.5 nb-btn nb-btn-accent border-2 border-black px-3 py-1.5 text-xs font-bold">
+            👤 ${escapeHtml(currentUser.name)}
+          </span>
+          <button onclick="handleLogout()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer">
+            Sign Out
+          </button>
+        `;
+      } else {
+        el.innerHTML = `
+          <button onclick="openAuthModal('login')" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer">
+            Sign In
+          </button>
+          <button onclick="openAuthModal('register')" class="hidden sm:inline-block nb-btn nb-btn-black bg-black text-white px-4 py-2 text-xs font-bold cursor-pointer">
+            Sign Up Free
+          </button>
+        `;
+      }
+    }
+
+    function openAuthModal(mode = 'login') {
+      switchAuthMode(mode);
+      document.getElementById('auth-error').classList.add('hidden');
+      document.getElementById('auth-modal').classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    function switchAuthMode(mode) {
+      authMode = mode;
+      const isReg = mode === 'register';
+      document.getElementById('auth-modal-title').textContent = isReg ? 'Create free account' : 'Welcome back';
+      document.getElementById('auth-name-wrap').classList.toggle('hidden', !isReg);
+      document.getElementById('auth-name').required = isReg;
+      document.getElementById('auth-submit-btn').textContent = isReg ? 'Create Account →' : 'Sign In →';
+      document.getElementById('auth-tab-login').classList.toggle('nb-btn-accent', !isReg);
+      document.getElementById('auth-tab-register').classList.toggle('nb-btn-accent', isReg);
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-error');
+      const btn = document.getElementById('auth-submit-btn');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+
+      const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+      const payload = {
+        email: document.getElementById('auth-email').value.trim(),
+        password: document.getElementById('auth-password').value,
+      };
+      if (authMode === 'register') {
+        payload.name = document.getElementById('auth-name').value.trim();
+      }
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Authentication failed');
+        currentUser = data.user;
+        renderAuthControls();
+        closeAuthModal();
+        loadCourses();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = authMode === 'register' ? 'Create Account →' : 'Sign In →';
+      }
+    }
+
+    async function handleLogout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      currentUser = null;
+      renderAuthControls();
+      showHome();
+    }
+
+    loadAuthUser();
     loadCourses();
   </script>
 </body>
