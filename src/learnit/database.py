@@ -7,7 +7,15 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-DB_PATH = Path(os.getenv("DB_PATH", str(Path(__file__).resolve().parent.parent.parent / "learnit.db")))
+def _default_db_path() -> Path:
+    if os.getenv("DB_PATH"):
+        return Path(os.environ["DB_PATH"])
+    if os.getenv("VERCEL"):
+        return Path("/tmp/learnit.db")
+    return Path(__file__).resolve().parent.parent.parent / "learnit.db"
+
+
+DB_PATH = _default_db_path()
 
 
 def get_conn() -> sqlite3.Connection:
