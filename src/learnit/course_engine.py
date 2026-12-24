@@ -34,7 +34,8 @@ def extract_playlist_id(url: str) -> Optional[str]:
     raw = url.strip()
     if re.fullmatch(r"(PL|UU|OL|RD|FL)[0-9A-Za-z_-]{10,}", raw):
         return raw
-    parsed = urlparse(raw)
+    candidate = raw if re.match(r"^https?://", raw, re.I) else f"https://{raw}"
+    parsed = urlparse(candidate)
     host = (parsed.netloc or "").lower().removeprefix("www.")
     if host in {"youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"}:
         list_id = parse_qs(parsed.query).get("list", [""])[0]
@@ -251,7 +252,8 @@ def extract_youtube_id(url: str) -> Optional[str]:
     if re.fullmatch(r"[0-9A-Za-z_-]{11}", raw):
         return raw
 
-    parsed = urlparse(raw)
+    candidate = raw if re.match(r"^https?://", raw, re.I) else f"https://{raw}"
+    parsed = urlparse(candidate)
     host = (parsed.netloc or "").lower().removeprefix("www.")
     if host == "youtu.be":
         vid = parsed.path.lstrip("/").split("/")[0]
@@ -299,6 +301,36 @@ def _parse_iso_duration(iso_str: str) -> int:
     return h * 3600 + mins * 60 + s
 
 
+def _clean_chapter_title(raw_title: str) -> str:
+    """Normalize noisy chapter titles into crisp, readable lesson names."""
+    if not raw_title:
+        return ""
+    title = raw_title.strip()
+    # Strip timestamps mistakenly left at end
+    title = re.sub(r"\s*[\(\[\{]?\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b[\)\]\}]?\s*$", "", title)
+    # Strip decorative bullets/dashes
+    title = re.sub(r"^[-–—:|•*]+\s*", "", title).strip()
+    # Strip leading numbering like "1.. ", "01. ", "1) ", "1 - "
+    title = re.sub(r"^\d{1,3}\s*(?:\.{1,3}|\)|-|–|—|:)\s*", "", title).strip()
+    # Strip leading "Chapter 1:" prefix when followed by real title
+    title = re.sub(r"^(?:chapter|part|lesson|section|module)\s*\d+\s*[:\-–—\.]+\s*", "", title, flags=re.I).strip()
+    # Strip stray footnote markers like "*(defaultProps" or trailing "*"
+    title = re.sub(r"\s*\*+\(?.*$", "", title).strip()
+    # Remove noisy pictographic emojis & zero-width joiners while keeping standard tech symbols like +, #, (), /
+    title = re.sub(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F\u200D\u200C]", "", title)
+    # Collapse spaces
+    title = re.sub(r"\s+", " ", title).strip(" -–—:|•,.")
+    # Close or drop unbalanced opening parentheses
+    if title.count("(") > title.count(")"):
+        title = title.rsplit("(", 1)[0].strip(" -–—:|•,.")
+    if title.count(")") > title.count("("):
+        title = title.replace(")", "").strip()
+    # Capitalize first letter if lowercase sentence start (preserve camelCase like useState)
+    if title and title[0].islower() and (len(title) == 1 or not any(ch.isupper() for ch in title[1:6])):
+        title = title[0].upper() + title[1:]
+    return title[:70].strip()
+
+
 def _parse_chapters_from_description(description: str) -> List[Dict[str, Any]]:
     """Extract timestamped chapters from a YouTube description.
 
@@ -323,16 +355,16 @@ def _parse_chapters_from_description(description: str) -> List[Dict[str, Any]]:
         if not m:
             continue
         ts_str, raw_title = m.group(1), m.group(2)
+        if "http://" in raw_title or "https://" in raw_title:
+            continue
         start_sec = _parse_timestamp_str(ts_str)
-        title = re.sub(r"\s*[\(\[\{]?\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b[\)\]\}]?\s*$", "", raw_title)
-        title = re.sub(r"^[-–—:|•\s]+", "", title).strip()
-        title = re.sub(r"^(\d+)\.{2,}\s*", r"\1. ", title)
-        if not title or len(title) < 2 or title.startswith("http"):
+        title = _clean_chapter_title(raw_title)
+        if not title or len(title) < 2:
             continue
         if start_sec in seen_ts:
             continue
         seen_ts.add(start_sec)
-        chapters.append({"title": title[:70], "start_sec": start_sec})
+        chapters.append({"title": title, "start_sec": start_sec})
     chapters.sort(key=lambda c: c["start_sec"])
     return chapters if len(chapters) >= 2 else []
 
@@ -372,13 +404,27 @@ def _extract_json_after_marker(html: str, marker: str) -> Optional[Dict[str, Any
     return None
 
 
+_DANGLING_WORDS = {
+    "a", "an", "the", "of", "in", "on", "to", "for", "with", "and", "or", "by", "from", "at", "as", "into", "vs",
+}
+
+
 def _trim_label(text: str, max_len: int = 30) -> str:
-    """Trim text cleanly at a word boundary without cutting words in half."""
-    cleaned = re.sub(r"\s+", " ", text).strip()
-    if len(cleaned) <= max_len:
-        return cleaned
-    cut = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(" ,-–—:&/")
-    return cut if len(cut) >= max_len // 2 else cleaned[:max_len].rstrip()
+    """Trim text cleanly at a word boundary without dangling prepositions or broken parens."""
+    cleaned = _clean_chapter_title(text)
+    if not cleaned:
+        cleaned = re.sub(r"\s+", " ", text).strip()
+    was_truncated = len(cleaned) > max_len
+    if was_truncated:
+        cut = cleaned[:max_len].rsplit(" ", 1)[0].rstrip(" ,-–—:&/")
+        cleaned = cut if len(cut) >= max_len // 2 else cleaned[:max_len].rstrip(" ,-–—:&/")
+        words = cleaned.split()
+        while len(words) > 1 and words[-1].lower().strip(".,:-–—") in _DANGLING_WORDS:
+            words.pop()
+        cleaned = " ".join(words).strip(" ,-–—:&/")
+    if cleaned.count("(") > cleaned.count(")"):
+        cleaned = cleaned.rsplit("(", 1)[0].strip()
+    return cleaned
 
 
 def _group_chapters_to_range(
@@ -386,40 +432,88 @@ def _group_chapters_to_range(
     total_duration: int,
     max_parts: int,
 ) -> List[Dict[str, Any]]:
-    """Group chapters into at most max_parts balanced segments spanning 0..total_duration."""
-    if not chapters:
+    """Group chapters into at most max_parts balanced segments strictly spanning 0..total_duration."""
+    if not chapters or total_duration <= 0:
         return []
-    # Deduplicate and compute end_sec for every chapter
-    ordered = sorted(chapters, key=lambda c: c["start_sec"])
-    if ordered[0]["start_sec"] > 60:
-        ordered.insert(0, {"title": "Introduction", "start_sec": 0})
+    # Filter strictly within video bounds and deduplicate
+    valid = []
+    seen = set()
+    for ch in sorted(chapters, key=lambda c: c["start_sec"]):
+        s = int(ch["start_sec"])
+        if s < 0 or s >= total_duration - 5 or s in seen:
+            continue
+        t = _clean_chapter_title(ch["title"]) or ch["title"].strip()
+        if not t:
+            continue
+        seen.add(s)
+        valid.append({"title": t, "start_sec": s})
+
+    if not valid:
+        return []
+    if valid[0]["start_sec"] > 60:
+        valid.insert(0, {"title": "Introduction", "start_sec": 0})
+
     enriched = []
-    for i, ch in enumerate(ordered):
-        start_s = int(ch["start_sec"])
-        end_s = int(ordered[i + 1]["start_sec"]) if i + 1 < len(ordered) else max(total_duration, start_s + 300)
+    for i, ch in enumerate(valid):
+        start_s = ch["start_sec"]
+        end_s = valid[i + 1]["start_sec"] if i + 1 < len(valid) else total_duration
         if end_s <= start_s:
             continue
-        enriched.append({"title": ch["title"], "start_sec": start_s, "end_sec": end_s})
+        enriched.append({"title": ch["title"], "start_sec": start_s, "end_sec": min(end_s, total_duration)})
 
-    if len(enriched) <= max_parts:
-        return enriched
+    if not enriched:
+        return []
 
-    # Merge neighboring chapters evenly into max_parts buckets
-    grouped = []
-    chunk_size = len(enriched) / max_parts
-    for i in range(max_parts):
-        a = int(round(i * chunk_size))
-        b = int(round((i + 1) * chunk_size))
-        if b <= a:
-            continue
-        span = enriched[a:b]
-        first_t = span[0]["title"].strip()
-        last_t = span[-1]["title"].strip()
-        if len(span) == 1 or first_t.lower() == last_t.lower():
-            title = _trim_label(first_t, 52)
+    # Check if any single chapter is massively lopsided (> 45 min AND > 2x avg) -> subdivide it
+    avg_dur = total_duration / max(1, len(enriched))
+    balanced = []
+    for seg in enriched:
+        seg_dur = seg["end_sec"] - seg["start_sec"]
+        if seg_dur > 2700 and seg_dur > max(avg_dur * 2.2, 3600):
+            slices = max(2, min(6, round(seg_dur / 1800)))
+            step = seg_dur / slices
+            for j in range(slices):
+                s_j = int(round(seg["start_sec"] + j * step))
+                e_j = int(round(seg["start_sec"] + (j + 1) * step)) if j < slices - 1 else seg["end_sec"]
+                balanced.append(
+                    {
+                        "title": f"{_trim_label(seg['title'], 34)} (Part {j + 1})",
+                        "start_sec": s_j,
+                        "end_sec": e_j,
+                    }
+                )
         else:
-            title = f"{_trim_label(first_t, 28)} → {_trim_label(last_t, 28)}"
-        grouped.append({"title": title, "start_sec": span[0]["start_sec"], "end_sec": span[-1]["end_sec"]})
+            balanced.append(seg)
+
+    if len(balanced) <= max_parts:
+        return balanced
+
+    # Group neighboring chapters to hit ~max_parts balanced by duration
+    target_bucket = total_duration / max_parts
+    grouped = []
+    bucket: List[Dict[str, Any]] = []
+    for idx, seg in enumerate(balanced):
+        remaining_items = len(balanced) - idx
+        remaining_slots = max_parts - len(grouped)
+        bucket_dur = sum(x["end_sec"] - x["start_sec"] for x in bucket)
+        seg_dur = seg["end_sec"] - seg["start_sec"]
+        should_flush = bucket and (
+            remaining_slots > 1
+            and (bucket_dur + seg_dur > target_bucket * 1.15 or bucket_dur >= target_bucket * 0.85)
+            and remaining_items >= remaining_slots
+        )
+        if should_flush:
+            first_t = _trim_label(bucket[0]["title"], 28)
+            last_t = _trim_label(bucket[-1]["title"], 28)
+            title = first_t if len(bucket) == 1 or first_t.lower() == last_t.lower() else f"{first_t} → {last_t}"
+            grouped.append({"title": title, "start_sec": bucket[0]["start_sec"], "end_sec": bucket[-1]["end_sec"]})
+            bucket = []
+        bucket.append(seg)
+    if bucket:
+        first_t = _trim_label(bucket[0]["title"], 28)
+        last_t = _trim_label(bucket[-1]["title"], 28)
+        title = first_t if len(bucket) == 1 or first_t.lower() == last_t.lower() else f"{first_t} → {last_t}"
+        grouped.append({"title": title, "start_sec": bucket[0]["start_sec"], "end_sec": bucket[-1]["end_sec"]})
     return grouped
 
 
@@ -495,6 +589,7 @@ async def fetch_youtube_metadata(video_id: str) -> Dict[str, Any]:
                         duration_sec = _parse_iso_duration(m_iso.group(1))
 
                 # 3. Extract chapterRenderer objects from ytInitialData
+                renderer_chapters: List[Dict[str, Any]] = []
                 chap_seen = set()
                 initial_data = _extract_json_after_marker(html, "var ytInitialData =")
                 if initial_data:
@@ -508,16 +603,33 @@ async def fetch_youtube_metadata(video_id: str) -> Dict[str, Any]:
                             ms_val = cr.get("timeRangeStartMillis")
                             if c_title and ms_val is not None:
                                 start_s = int(ms_val) // 1000
-                                if start_s not in chap_seen:
-                                    chap_seen.add(start_s)
-                                    chapters.append({"title": c_title.strip()[:70], "start_sec": start_s})
-                chapters.sort(key=lambda c: c["start_sec"])
+                                clean_t = _clean_chapter_title(c_title)
+                                if clean_t and start_s not in chap_seen:
+                                    if not duration_sec or start_s < duration_sec - 5:
+                                        chap_seen.add(start_s)
+                                        renderer_chapters.append({"title": clean_t, "start_sec": start_s})
+                renderer_chapters.sort(key=lambda c: c["start_sec"])
 
-                # 4. Fallback: parse timestamped chapters from description (great for 4h courses!)
-                if len(chapters) < 2 and description:
-                    chapters = _parse_chapters_from_description(description)
+                # 4. Also parse timestamped chapters from description & pick whichever covers MORE of the video
+                desc_chapters = [
+                    c for c in _parse_chapters_from_description(description)
+                    if not duration_sec or c["start_sec"] < duration_sec - 5
+                ]
 
-                if chapters and chapters[-1]["start_sec"] > duration_sec:
+                def _coverage(ch_list: List[Dict[str, Any]]) -> float:
+                    if len(ch_list) < 2:
+                        return 0.0
+                    span = ch_list[-1]["start_sec"] - ch_list[0]["start_sec"]
+                    return float(span)
+
+                if _coverage(desc_chapters) > _coverage(renderer_chapters) * 1.2:
+                    chapters = desc_chapters
+                elif len(renderer_chapters) >= 2:
+                    chapters = renderer_chapters
+                else:
+                    chapters = desc_chapters
+
+                if not duration_sec and chapters:
                     duration_sec = chapters[-1]["start_sec"] + 300
         except Exception:
             pass
@@ -774,10 +886,22 @@ def build_course_from_transcript(
     chapters: List[Dict[str, Any]] = meta.get("chapters", [])
     meta_duration = int(meta.get("duration_sec") or 0)
     transcript_end = int(transcript[-1]["start"] + transcript[-1]["duration"]) if transcript else 0
-    chapter_end = (chapters[-1]["start_sec"] + 300) if chapters else 0
-    total_duration = max(meta_duration, transcript_end, chapter_end)
-    if total_duration <= 0:
+    # Trust real YouTube video duration when known; never artificially inflate with chapter_end + 300!
+    if meta_duration > 0:
+        total_duration = meta_duration
+    elif transcript_end > 0:
+        total_duration = transcript_end
+    elif chapters:
+        total_duration = chapters[-1]["start_sec"] + 300
+    else:
         total_duration = 1800
+
+    # Strictly filter chapters inside 0..total_duration
+    chapters = [
+        {"title": _clean_chapter_title(c["title"]) or c["title"], "start_sec": int(c["start_sec"])}
+        for c in chapters
+        if 0 <= int(c["start_sec"]) < total_duration - 5
+    ]
 
     is_auto = num_modules is None and num_parts is None
     lessons: List[Dict[str, Any]] = []
@@ -790,8 +914,8 @@ def build_course_from_transcript(
         )
         global_counts = Counter(t for t in whole_video_tokens if t not in STOPWORDS)
 
-        if is_auto and 3 <= len(chapters) <= 24:
-            # Align directly to the creator's REAL chapter timestamps
+        if is_auto and len(chapters) >= 3:
+            # ALWAYS leverage real chapters (even 20-100 chapters!) grouped cleanly into <= 16 balanced parts
             chapter_spans = _group_chapters_to_range(chapters, total_duration, max_parts=16)
             for i, span in enumerate(chapter_spans):
                 s_sec, e_sec = span["start_sec"], span["end_sec"]
@@ -911,20 +1035,22 @@ def build_course_from_transcript(
                 }
             )
 
-    target_modules = (
-        max(1, min(8, num_modules)) if num_modules else _auto_module_count(len(lessons))
+    target_modules = min(
+        len(lessons),
+        max(1, min(8, num_modules)) if num_modules else _auto_module_count(len(lessons)),
     )
     effective_break = (
         5 if (is_auto and break_minutes is None and total_duration >= 1500) else (break_minutes or 0)
     )
 
-    # Distribute lessons across target_modules and name each Module from its lessons
+    # Distribute lessons EVENLY across target_modules (e.g. 10 into 4 -> [3, 3, 2, 2], NOT [2, 2, 2, 4])
     modules = []
-    per_mod = max(1, len(lessons) // target_modules)
+    base, extra = divmod(len(lessons), max(1, target_modules))
+    cursor = 0
     for m_idx in range(target_modules):
-        start_i = m_idx * per_mod
-        end_i = (m_idx + 1) * per_mod if m_idx < target_modules - 1 else len(lessons)
-        mod_lessons = list(lessons[start_i:end_i])
+        take = base + (1 if m_idx < extra else 0)
+        mod_lessons = list(lessons[cursor : cursor + take])
+        cursor += take
         if not mod_lessons:
             continue
 

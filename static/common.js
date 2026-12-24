@@ -323,8 +323,76 @@ function buildCourseCardHtml(c, highlight = false) {
   `;
 }
 
+function cacheCourseLocally(course) {
+  if (!course || !course.id) return;
+  try {
+    localStorage.setItem(`learnit_course_cache_${course.id}`, JSON.stringify(course));
+    const idx = JSON.parse(localStorage.getItem('learnit_local_course_ids') || '[]');
+    if (!idx.includes(course.id)) {
+      idx.unshift(course.id);
+      localStorage.setItem('learnit_local_course_ids', JSON.stringify(idx.slice(0, 20)));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getCachedCourseLocally(id) {
+  if (!id) return null;
+  try {
+    const raw = localStorage.getItem(`learnit_course_cache_${id}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function removeCachedCourseLocally(id) {
+  if (!id) return;
+  try {
+    localStorage.removeItem(`learnit_course_cache_${id}`);
+    const idx = JSON.parse(localStorage.getItem('learnit_local_course_ids') || '[]').filter((x) => x !== id);
+    localStorage.setItem('learnit_local_course_ids', JSON.stringify(idx));
+  } catch {}
+}
+
+function getAllCachedCoursesLocally() {
+  try {
+    const ids = JSON.parse(localStorage.getItem('learnit_local_course_ids') || '[]');
+    const items = [];
+    ids.forEach((id) => {
+      const c = getCachedCourseLocally(id);
+      if (c && c.id && c.id !== 'python-full-course-free') items.push(c);
+    });
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+async function syncMissingLocalCourses(serverCourses) {
+  const localItems = getAllCachedCoursesLocally();
+  if (!localItems.length) return serverCourses || [];
+  const serverIds = new Set((serverCourses || []).map((c) => c.id));
+  const missing = localItems.filter((c) => !serverIds.has(c.id));
+  if (!missing.length) return serverCourses || [];
+  try {
+    const res = await fetch('/api/courses/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ courses: missing }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.courses || serverCourses || [];
+    }
+  } catch {}
+  return serverCourses || [];
+}
+
 async function deleteCourseAndRefresh(id) {
   await fetch(`/api/courses/${id}`, { method: 'DELETE' });
+  removeCachedCourseLocally(id);
   if (localStorage.getItem('learnit_recent_course') === id) {
     localStorage.removeItem('learnit_recent_course');
   }

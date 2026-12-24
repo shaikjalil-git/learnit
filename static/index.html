@@ -229,9 +229,24 @@
       const el = document.getElementById('recent-course-card');
       if (!el) return;
       try {
-        const res = await fetch('/api/courses');
-        const courses = await res.json();
-        if (!courses.length) {
+        const listRes = await fetch('/api/courses');
+        let courses = listRes.ok ? await listRes.json() : [];
+        if (typeof syncMissingLocalCourses === 'function') {
+          courses = await syncMissingLocalCourses(courses);
+        }
+
+        const hint = localStorage.getItem('learnit_recent_course') || '';
+        const recRes = await fetch(`/api/courses/recent${hint ? `?hint=${encodeURIComponent(hint)}` : ''}`);
+        let c = null;
+        if (recRes.ok) {
+          const recData = await recRes.json();
+          c = recData.course || null;
+        }
+        if (!c && courses.length) {
+          const nonSample = courses.filter((x) => !x.is_sample && x.id !== 'python-full-course-free');
+          c = courses.find((x) => x.id === hint) || nonSample[0] || courses[0];
+        }
+        if (!c) {
           el.innerHTML = `
             <div class="py-8 text-center space-y-3">
               <p class="font-display text-xl font-extrabold">No course started yet</p>
@@ -239,18 +254,29 @@
             </div>`;
           return;
         }
-        const recentId = localStorage.getItem('learnit_recent_course');
-        const c = courses.find(x => x.id === recentId) || courses[0];
+
+        // Keep localStorage synced with authoritative DB recent course
+        if (!c.is_sample && c.id !== 'python-full-course-free') {
+          localStorage.setItem('learnit_recent_course', c.id);
+        }
+
         const pct = c.mastery_pct ?? 0;
         const done = c.done_count ?? 0;
         const total = c.total_lessons ?? 0;
         const mods = c.total_modules ?? 0;
+        const label = c.is_sample
+          ? 'Starter Course'
+          : pct > 0 && pct < 100
+          ? 'Continue Learning'
+          : pct === 100
+          ? 'Recently Mastered'
+          : 'Recent Course';
 
         el.innerHTML = `
           <div class="relative aspect-video rounded-xl overflow-hidden border-2 border-black bg-black">
             <img src="${c.thumbnail_url}" alt="${escapeHtml(c.title)}" class="w-full h-full object-cover" />
             <span class="absolute top-2 left-2 nb-btn-accent border-2 border-black px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase">
-              ${recentId === c.id ? 'Current Course' : 'Latest Course'}
+              ${label}
             </span>
             <span class="absolute bottom-2 right-2 bg-black text-white px-2 py-0.5 rounded-[6px] text-xs font-mono font-bold">${c.duration_label}</span>
           </div>
@@ -316,6 +342,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Failed to generate course');
+        cacheCourseLocally(data);
         localStorage.setItem('learnit_recent_course', data.id);
         window.location.href = `/player?id=${encodeURIComponent(data.id)}`;
       } catch (err) {

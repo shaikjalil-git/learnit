@@ -205,7 +205,7 @@ def test_standalone_pages_render():
             ("/courses", "My Courses"),
             ("/features", "Everything you need to finish"),
             ("/how-it-works", "How It Works"),
-            ("/player", "Sequential Focus Lock"),
+            ("/player", "Focus Lock: ON"),
         ]:
             res = client.get(route)
             assert res.status_code == 200, f"Route {route} failed"
@@ -260,3 +260,53 @@ def test_four_hour_video_splits_full_duration():
     assert covered_sec_bare == 14400
     assert len(lessons_bare) >= 10
     assert len(course_bare["modules"]) >= 4
+
+
+def test_clean_chapter_titles_and_even_modules():
+    from learnit.course_engine import _clean_chapter_title
+
+    assert _clean_chapter_title("1..React tutorial for beginners ⚛️") == "React tutorial for beginners"
+    assert _clean_chapter_title("4..props📧 *(defaultProps") == "Props"
+    assert _clean_chapter_title("18..useContext() hook 🧗‍♂️") == "useContext() hook"
+    assert "\u200d" not in _clean_chapter_title("18..useContext() hook 🧗‍♂️")
+
+    # 10 chapters across a 100-min video -> 10 lessons distributed evenly (NOT [2,2,2,4])
+    chapters = [{"title": f"Topic {i+1}", "start_sec": i * 600} for i in range(10)]
+    course = build_course_from_transcript(
+        "even1234567",
+        {
+            "title": "Balanced Course",
+            "channel": "Teacher",
+            "thumbnail_url": "http://x/y.jpg",
+            "duration_sec": 6000,
+            "chapters": chapters,
+        },
+        [],
+    )
+    counts = [sum(1 for l in m["lessons"] if l["type"] == "lesson") for m in course["modules"]]
+    assert max(counts) - min(counts) <= 1
+    assert course["duration_label"] == "1:40:00"
+
+
+def test_restore_course_prevents_not_found():
+    with TestClient(app) as client:
+        course = build_course_from_transcript(
+            "restore1234",
+            {
+                "title": "Cached Course",
+                "channel": "Ch",
+                "thumbnail_url": "http://x/y.jpg",
+                "duration_sec": 3600,
+                "chapters": [],
+            },
+            [],
+        )
+        # Not yet in DB
+        assert client.get(f"/api/courses/{course['id']}").status_code == 404
+        # Restore succeeds
+        r = client.post("/api/courses/restore", json={"course": course})
+        assert r.status_code == 200
+        # Now GET works cleanly
+        g = client.get(f"/api/courses/{course['id']}")
+        assert g.status_code == 200
+        assert g.json()["title"] == "Cached Course"

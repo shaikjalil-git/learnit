@@ -39,9 +39,9 @@
         <a href="/courses" class="nb-btn nb-btn-white px-4 py-2 text-xs sm:text-sm font-bold no-underline">
           ← Back to My Courses
         </a>
-        <div class="flex items-center gap-2 text-xs font-bold">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
           <span class="px-3 py-1 rounded-full border-2 border-black surface-card">
-            🔒 Sequential Focus Lock: ON
+            🔒 Focus Lock: ON
           </span>
           <span id="course-total-badge" class="px-3 py-1 rounded-full border-2 border-black nb-btn-accent font-mono"></span>
         </div>
@@ -51,9 +51,9 @@
       <div id="journey-map" class="surface-card border-2 border-black rounded-2xl p-4 shadow-hard-4 overflow-x-auto"></div>
 
       <!-- Player Grid -->
-      <div id="player-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left Sidebar: Progress HUD + Skill Quest Path -->
-        <aside id="player-sidebar" class="lg:col-span-4 space-y-4">
+      <div id="player-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Sidebar: Sticky Progress HUD + Sleek Scrolling Skill Quest Path -->
+        <aside id="player-sidebar" class="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
           <div class="dominant-bg border-2 border-black rounded-2xl p-5 shadow-hard-8 space-y-4">
             <div>
               <p id="player-channel" class="text-xs font-bold uppercase tracking-wider text-muted"></p>
@@ -98,15 +98,110 @@
             </div>
           </div>
 
-          <div id="curriculum-tree" class="space-y-3 max-h-[65vh] overflow-y-auto pr-1"></div>
+          <!-- Sleek Scroll Container with generous right padding so hard shadows never clip -->
+          <div id="curriculum-tree" class="path-scroll space-y-4 max-h-[calc(100vh-21rem)] min-h-[280px] overflow-y-auto"></div>
         </aside>
 
-        <!-- Main Cinema Stage + Tabs -->
+        <!-- Main Custom LearnIt Video Player + Tabs -->
         <div id="player-main" class="lg:col-span-8 space-y-6">
           <div class="surface-card border-2 border-black rounded-2xl shadow-hard-8 overflow-hidden">
-            <!-- Bounded Video Stage -->
-            <div id="video-stage" class="aspect-video bg-black border-b-2 border-black relative">
-              <div id="yt-player" class="w-full h-full"></div>
+            <!-- Custom Bounded Video Player (Replaces default YouTube chrome & 4-hour scrub bar) -->
+            <div id="video-stage" class="is-paused aspect-video bg-black border-b-2 border-black relative overflow-hidden select-none group">
+              <!-- Underlying YouTube engine (chromeless: controls=0) -->
+              <div id="yt-player" class="w-full h-full pointer-events-none"></div>
+
+              <!-- Click Shield (toggles play/pause, blocks clicking YouTube logo/watch-later/title) -->
+              <div
+                id="lp-click-shield"
+                onclick="lpTogglePlay()"
+                ondblclick="toggleFullscreen()"
+                class="absolute inset-0 z-10 cursor-pointer flex items-center justify-center"
+              >
+                <!-- Subtle dark backdrop shown when paused so YouTube's 'More videos' drawer stays hidden -->
+                <div id="lp-pause-backdrop" class="absolute inset-0 bg-black/55 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 transition-opacity duration-200">
+                  <div class="w-20 h-20 rounded-2xl border-2 border-black flex items-center justify-center shadow-hard-4 transition-transform group-hover:scale-105" style="background: var(--dominant);">
+                    <svg class="w-9 h-9 text-black ml-1" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M8 5.14v14l11-7-11-7z" />
+                    </svg>
+                  </div>
+                  <span id="lp-pause-caption" class="px-3.5 py-1 rounded-full bg-black/85 text-white border border-white/20 text-xs font-bold tracking-wide">
+                    Click to play this part
+                  </span>
+                </div>
+              </div>
+
+              <!-- Custom Top Bar (covers YouTube's title/share overlay) -->
+              <div class="lp-controls absolute top-0 left-0 right-0 z-20 px-4 py-3 flex items-center justify-between gap-3 bg-gradient-to-b from-black/90 via-black/55 to-transparent pointer-events-none">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span id="lp-part-chip" class="shrink-0 px-2.5 py-0.5 rounded-[6px] border border-black text-[10px] font-extrabold uppercase tracking-wider text-black" style="background: var(--dominant);">
+                    Part 1
+                  </span>
+                  <span id="lp-overlay-title" class="text-white text-xs sm:text-sm font-bold truncate drop-shadow"></span>
+                </div>
+                <span id="lp-top-duration" class="shrink-0 px-2.5 py-0.5 rounded-full bg-black/80 border border-white/20 text-white text-[11px] font-mono font-bold">
+                  00:00
+                </span>
+              </div>
+
+              <!-- Custom Bottom Control Dock (shows ONLY this part's timeline!) -->
+              <div class="lp-controls absolute bottom-0 left-0 right-0 z-20 px-3 sm:px-4 pt-8 pb-3 bg-gradient-to-t from-black/95 via-black/80 to-transparent space-y-2.5">
+                <!-- Bounded Part Scrub Bar -->
+                <div class="flex items-center gap-2.5">
+                  <span id="lp-cur-time" class="text-[11px] font-mono font-bold text-white w-12 text-right shrink-0">00:00</span>
+                  <div class="relative flex-1 flex items-center">
+                    <div class="w-full h-1.5 rounded-full bg-white/25 overflow-hidden pointer-events-none">
+                      <div id="lp-scrub-fill" class="h-full rounded-full" style="width: 0%; background: var(--dominant);"></div>
+                    </div>
+                    <input
+                      id="lp-scrub"
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value="0"
+                      oninput="lpScrubInput(this.value)"
+                      onchange="lpScrubCommit(this.value)"
+                      class="lp-range absolute inset-0 w-full h-5 -top-1.5"
+                      aria-label="Seek within this part"
+                    />
+                  </div>
+                  <span id="lp-end-time" class="text-[11px] font-mono font-bold text-white/80 w-12 shrink-0">00:00</span>
+                </div>
+
+                <!-- Control Buttons Row -->
+                <div class="flex items-center justify-between gap-2 text-white">
+                  <div class="flex items-center gap-1.5 sm:gap-2">
+                    <button type="button" onclick="lpTogglePlay()" id="lp-play-btn" class="w-9 h-9 rounded-[10px] border border-white/25 bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition" title="Play / Pause (Space)">
+                      <svg id="lp-icon-play" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z" /></svg>
+                      <svg id="lp-icon-pause" class="hidden w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg>
+                    </button>
+                    <button type="button" onclick="lpSkip(-10)" class="px-2 py-1.5 rounded-[8px] border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-mono font-bold cursor-pointer transition" title="Back 10s (←)">-10s</button>
+                    <button type="button" onclick="lpSkip(10)" class="px-2 py-1.5 rounded-[8px] border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-mono font-bold cursor-pointer transition" title="Forward 10s (→)">+10s</button>
+
+                    <!-- Volume -->
+                    <div class="hidden sm:flex items-center gap-1.5 ml-1">
+                      <button type="button" onclick="lpToggleMute()" id="lp-mute-btn" class="w-8 h-8 rounded-[8px] hover:bg-white/15 flex items-center justify-center cursor-pointer transition" title="Mute (M)">
+                        <span id="lp-vol-icon" class="text-sm">🔊</span>
+                      </button>
+                      <input id="lp-vol-range" type="range" min="0" max="100" value="100" oninput="lpSetVolume(this.value)" class="lp-range w-16 h-1.5 rounded-full bg-white/30" aria-label="Volume" />
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-1.5 sm:gap-2">
+                    <button type="button" onclick="lpToggleCaptions()" id="lp-cc-btn" class="px-2 py-1 rounded-[8px] border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer transition" title="Toggle Captions">CC</button>
+                    <select id="lp-speed" onchange="lpSetSpeed(this.value)" class="px-1.5 py-1 rounded-[8px] border border-white/20 bg-black/80 text-white text-[11px] font-mono font-bold cursor-pointer" title="Playback Speed">
+                      <option value="0.75">0.75×</option>
+                      <option value="1" selected>1×</option>
+                      <option value="1.25">1.25×</option>
+                      <option value="1.5">1.5×</option>
+                      <option value="1.75">1.75×</option>
+                      <option value="2">2×</option>
+                    </select>
+                    <button type="button" onclick="toggleTheaterMode()" class="hidden sm:inline-flex px-2 py-1 rounded-[8px] border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer transition" title="Theater Mode (T)">▭</button>
+                    <button type="button" onclick="toggleFullscreen()" class="w-8 h-8 rounded-[8px] border border-white/20 bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition text-sm" title="Fullscreen (F)">⛶</button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- Dedicated Break Lounge Stage -->
@@ -126,18 +221,18 @@
               </div>
             </div>
 
-            <!-- Part-Only Bounded Progress Bar -->
+            <!-- Part-Only Bounded Progress Strip -->
             <div id="part-progress-bar-wrap" class="px-5 py-3 muted-card border-b-2 border-black space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
                 <span class="flex items-center gap-2">
-                  <span class="px-2 py-0.5 rounded-[6px] border border-black nb-btn-accent text-[10px] uppercase">Clipped Part</span>
+                  <span class="px-2 py-0.5 rounded-[6px] border border-black nb-btn-accent text-[10px] uppercase">Focus Part</span>
                   <span id="part-elapsed-label" class="font-mono">00:00 / 00:00</span>
                 </span>
                 <span id="part-lock-label" class="text-[11px] text-muted">
-                  Next part unlocks once you complete this part
+                  Only this part plays — next part unlocks on completion
                 </span>
               </div>
-              <div class="w-full h-2.5 surface-card border-2 border-black rounded-full overflow-hidden">
+              <div class="w-full h-2 surface-card border border-black rounded-full overflow-hidden">
                 <div id="part-elapsed-fill" class="h-full transition-all duration-300" style="width: 0%; background: var(--dominant);"></div>
               </div>
             </div>
@@ -147,6 +242,7 @@
               <div class="min-w-0">
                 <h1 id="lesson-title" class="font-display text-2xl font-extrabold leading-tight"></h1>
                 <p id="lesson-summary" class="text-sm text-muted mt-1"></p>
+                <div id="player-error-actions" class="hidden mt-3 flex flex-wrap gap-2"></div>
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0">
                 <button type="button" id="theater-btn" onclick="toggleTheaterMode()" class="nb-btn nb-btn-white px-3 py-2 text-xs font-bold cursor-pointer" title="Toggle Theater Mode">▭ Theater</button>
@@ -222,7 +318,7 @@
         <button type="button" onclick="closePlacementModal()" class="text-2xl font-bold cursor-pointer">&times;</button>
       </div>
       <p class="text-xs text-muted">Topics you already know will be marked skipped and unlock later parts immediately.</p>
-      <div id="placement-questions" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1"></div>
+      <div id="placement-questions" class="space-y-3 max-h-[55vh] overflow-y-auto pr-2"></div>
       <div class="flex justify-end gap-3 pt-3 border-t-2 border-black">
         <button type="button" onclick="closePlacementModal()" class="nb-btn nb-btn-white px-4 py-2 text-sm font-bold cursor-pointer">Cancel</button>
         <button type="button" onclick="submitPlacementTest()" class="nb-btn nb-btn-accent px-5 py-2 text-sm font-bold cursor-pointer">Apply Personalized Path</button>
@@ -240,7 +336,7 @@
         </div>
         <button type="button" onclick="closeStructureModal()" class="text-2xl font-bold cursor-pointer">&times;</button>
       </div>
-      <div id="structure-editor-body" class="space-y-4 max-h-[60vh] overflow-y-auto pr-1"></div>
+      <div id="structure-editor-body" class="space-y-4 max-h-[60vh] overflow-y-auto pr-2"></div>
       <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t-2 border-black">
         <button type="button" onclick="addModuleToEditor()" class="nb-btn sage-card px-4 py-2 text-xs font-bold cursor-pointer">+ Add Module</button>
         <div class="flex gap-3">
@@ -263,12 +359,14 @@
     let breakRemaining = 300;
     let theaterMode = false;
 
-    // YouTube IFrame API Bounded Playback state
+    // Custom LearnIt Bounded Video Player state
     let ytPlayer = null;
     let ytApiReady = false;
     let segTimer = null;
     let segAutoTriggered = false;
     let pendingLoad = null;
+    let isScrubbing = false;
+    let captionsOn = false;
     let confettiAnimId = null;
 
     function fmtTime(sec) {
@@ -278,6 +376,15 @@
       const rem = s % 60;
       if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
       return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function fmtDurationExact(totalSec) {
+      const s = Math.max(0, Math.round(totalSec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0 && m > 0) return `${h}h ${m}m`;
+      if (h > 0) return `${h}h`;
+      return `${Math.max(1, m)}m`;
     }
 
     function showToast(msg) {
@@ -300,6 +407,12 @@
       return Math.max(60, (parseInt(lesson.duration) || 10) * 60);
     }
 
+    function getPartBounds() {
+      const startSec = Math.max(0, Math.floor(currentLesson?.start_sec || 0));
+      const dur = Math.max(10, Math.floor(getLessonDurationSec(currentLesson)));
+      return { startSec, endSec: startSec + dur, dur };
+    }
+
     function getCompletedSet() {
       return new Set(currentCourse?.progress?.completed_lessons || []);
     }
@@ -308,15 +421,12 @@
       return new Set(currentCourse?.progress?.skipped_lessons || []);
     }
 
-    // Sequential lock: user can access all cleared items + the FIRST incomplete item
     function getFirstUnlockedPendingIndex() {
       const all = getAllLessons();
       const completed = getCompletedSet();
       const skipped = getSkippedSet();
       for (let i = 0; i < all.length; i++) {
-        if (!completed.has(all[i].id) && !skipped.has(all[i].id)) {
-          return i;
-        }
+        if (!completed.has(all[i].id) && !skipped.has(all[i].id)) return i;
       }
       return all.length;
     }
@@ -331,7 +441,7 @@
       return idx > getFirstUnlockedPendingIndex();
     }
 
-    // YouTube IFrame API hook
+    // YouTube IFrame API hook (controls: 0 so ONLY LearnIt's custom video player renders)
     window.onYouTubeIframeAPIReady = function () {
       ytApiReady = true;
       if (pendingLoad) {
@@ -339,6 +449,17 @@
         pendingLoad = null;
       }
     };
+
+    function setPausedUI(paused) {
+      const stage = document.getElementById('video-stage');
+      const backdrop = document.getElementById('lp-pause-backdrop');
+      const playIcon = document.getElementById('lp-icon-play');
+      const pauseIcon = document.getElementById('lp-icon-pause');
+      if (stage) stage.classList.toggle('is-paused', paused);
+      if (backdrop) backdrop.style.opacity = paused ? '1' : '0';
+      if (playIcon) playIcon.classList.toggle('hidden', !paused);
+      if (pauseIcon) pauseIcon.classList.toggle('hidden', paused);
+    }
 
     function loadBoundedVideo(videoId, startSec, endSec, autoplay = false) {
       if (!ytApiReady || typeof YT === 'undefined' || !YT.Player) {
@@ -348,6 +469,7 @@
       const start = Math.max(0, Math.floor(startSec || 0));
       const end = Math.max(start + 10, Math.floor(endSec || start + 600));
       segAutoTriggered = false;
+      setPausedUI(!autoplay);
 
       if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
         try {
@@ -371,13 +493,28 @@
           rel: 0,
           modestbranding: 1,
           autoplay: autoplay ? 1 : 0,
-          controls: 1,
-          fs: 1,
+          controls: 0,
+          disablekb: 1,
+          iv_load_policy: 3,
+          fs: 0,
+          playsinline: 1,
+          cc_load_policy: captionsOn ? 1 : 0,
         },
         events: {
-          onReady: () => startSegmentPoller(),
+          onReady: () => {
+            try {
+              const vol = parseInt(document.getElementById('lp-vol-range')?.value || '100', 10);
+              ytPlayer.setVolume(vol);
+            } catch {}
+            startSegmentPoller();
+          },
           onStateChange: (ev) => {
-            if (ev.data === YT.PlayerState.ENDED && currentLesson && currentLesson.type !== 'break') {
+            if (ev.data === YT.PlayerState.PLAYING) {
+              setPausedUI(false);
+            } else if (ev.data === YT.PlayerState.PAUSED) {
+              setPausedUI(true);
+            } else if (ev.data === YT.PlayerState.ENDED && currentLesson && currentLesson.type !== 'break') {
+              setPausedUI(true);
               onPartFinishedNaturally();
             }
           },
@@ -385,17 +522,124 @@
       });
     }
 
+    // Custom Player Actions
+    function lpTogglePlay() {
+      if (!ytPlayer || !currentLesson || currentLesson.type === 'break') return;
+      if (typeof ytPlayer.getPlayerState !== 'function') return;
+      const state = ytPlayer.getPlayerState();
+      if (state === YT.PlayerState.PLAYING) {
+        ytPlayer.pauseVideo();
+      } else {
+        const { startSec, endSec } = getPartBounds();
+        const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : startSec;
+        if (cur >= endSec - 1 || cur < startSec) {
+          ytPlayer.seekTo(startSec, true);
+        }
+        ytPlayer.playVideo();
+      }
+    }
+
+    function lpSkip(deltaSec) {
+      if (!ytPlayer || !currentLesson || currentLesson.type === 'break') return;
+      const { startSec, endSec } = getPartBounds();
+      const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : startSec;
+      const target = Math.max(startSec, Math.min(endSec - 1, cur + deltaSec));
+      ytPlayer.seekTo(target, true);
+      updatePartProgressUI(target - startSec, endSec - startSec);
+    }
+
+    function lpScrubInput(pctVal) {
+      isScrubbing = true;
+      const { dur } = getPartBounds();
+      const rel = (parseFloat(pctVal) / 100) * dur;
+      updatePartProgressUI(rel, dur);
+    }
+
+    function lpScrubCommit(pctVal) {
+      const { startSec, endSec, dur } = getPartBounds();
+      const rel = (parseFloat(pctVal) / 100) * dur;
+      const target = Math.max(startSec, Math.min(endSec - 1, startSec + rel));
+      if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+        ytPlayer.seekTo(target, true);
+      }
+      isScrubbing = false;
+    }
+
+    function lpSetVolume(val) {
+      const v = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+        if (v > 0 && ytPlayer.isMuted && ytPlayer.isMuted()) ytPlayer.unMute();
+        ytPlayer.setVolume(v);
+      }
+      const icon = document.getElementById('lp-vol-icon');
+      if (icon) icon.textContent = v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+    }
+
+    function lpToggleMute() {
+      if (!ytPlayer || typeof ytPlayer.isMuted !== 'function') return;
+      const icon = document.getElementById('lp-vol-icon');
+      if (ytPlayer.isMuted()) {
+        ytPlayer.unMute();
+        if (icon) icon.textContent = '🔊';
+      } else {
+        ytPlayer.mute();
+        if (icon) icon.textContent = '🔇';
+      }
+    }
+
+    function lpSetSpeed(rateStr) {
+      const r = parseFloat(rateStr) || 1;
+      if (ytPlayer && typeof ytPlayer.setPlaybackRate === 'function') {
+        ytPlayer.setPlaybackRate(r);
+        showToast(`Playback speed: ${r}×`);
+      }
+    }
+
+    function lpToggleCaptions() {
+      captionsOn = !captionsOn;
+      const btn = document.getElementById('lp-cc-btn');
+      if (btn) btn.classList.toggle('nb-btn-accent', captionsOn);
+      if (ytPlayer && typeof ytPlayer.loadModule === 'function') {
+        try {
+          if (captionsOn) ytPlayer.loadModule('captions');
+          else ytPlayer.unloadModule('captions');
+        } catch {}
+      }
+      showToast(captionsOn ? 'Captions ON' : 'Captions OFF');
+    }
+
+    // Keyboard shortcuts when player is open (ignored inside inputs/textareas)
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (!currentLesson || currentLesson.type === 'break') return;
+      if (e.code === 'Space' || e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        lpTogglePlay();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        lpSkip(-10);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        lpSkip(10);
+      } else if (e.key.toLowerCase() === 'm') {
+        lpToggleMute();
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      } else if (e.key.toLowerCase() === 't') {
+        toggleTheaterMode();
+      }
+    });
+
     function startSegmentPoller() {
       stopSegmentPoller();
       segTimer = setInterval(() => {
         if (!ytPlayer || !currentLesson || currentLesson.type === 'break') return;
         if (typeof ytPlayer.getCurrentTime !== 'function') return;
 
-        const startSec = Math.max(0, Math.floor(currentLesson.start_sec || 0));
-        const endSec = Math.max(startSec + 10, Math.floor(startSec + getLessonDurationSec(currentLesson)));
+        const { startSec, endSec, dur } = getPartBounds();
         const cur = ytPlayer.getCurrentTime() || 0;
 
-        // Enforce strict segment boundary so user CANNOT peek past this part
         if (cur > endSec + 1) {
           ytPlayer.pauseVideo();
           ytPlayer.seekTo(endSec, true);
@@ -407,15 +651,16 @@
           showToast('🔒 Stay within this part to keep your focus path intact.');
           return;
         }
-
-        // Trigger completion when reaching the end of the part window
-        if (cur >= endSec - 1 && !segAutoTriggered) {
+        if (cur >= endSec - 1 && !segAutoTriggered && ytPlayer.getPlayerState && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
           ytPlayer.pauseVideo();
           onPartFinishedNaturally();
+          return;
         }
 
-        updatePartProgressUI(cur - startSec, endSec - startSec);
-      }, 450);
+        if (!isScrubbing) {
+          updatePartProgressUI(cur - startSec, dur);
+        }
+      }, 300);
     }
 
     function stopSegmentPoller() {
@@ -428,16 +673,31 @@
     function updatePartProgressUI(elapsed, total) {
       const safeTotal = Math.max(1, total);
       const safeElapsed = Math.max(0, Math.min(safeTotal, elapsed));
-      const pct = Math.round((safeElapsed / safeTotal) * 100);
-      const label = document.getElementById('part-elapsed-label');
-      const fill = document.getElementById('part-elapsed-fill');
-      if (label) label.textContent = `${fmtTime(safeElapsed)} / ${fmtTime(safeTotal)}`;
+      const pct = (safeElapsed / safeTotal) * 100;
+
+      const curLbl = document.getElementById('lp-cur-time');
+      const endLbl = document.getElementById('lp-end-time');
+      const topLbl = document.getElementById('lp-top-duration');
+      const fill = document.getElementById('lp-scrub-fill');
+      const scrub = document.getElementById('lp-scrub');
+      const barLbl = document.getElementById('part-elapsed-label');
+      const barFill = document.getElementById('part-elapsed-fill');
+
+      const curTxt = fmtTime(safeElapsed);
+      const endTxt = fmtTime(safeTotal);
+      if (curLbl) curLbl.textContent = curTxt;
+      if (endLbl) endLbl.textContent = endTxt;
+      if (topLbl) topLbl.textContent = `${curTxt} / ${endTxt}`;
       if (fill) fill.style.width = `${pct}%`;
+      if (scrub && !isScrubbing) scrub.value = pct;
+      if (barLbl) barLbl.textContent = `${curTxt} / ${endTxt}`;
+      if (barFill) barFill.style.width = `${pct}%`;
     }
 
     async function onPartFinishedNaturally() {
       if (segAutoTriggered || !currentLesson) return;
       segAutoTriggered = true;
+      setPausedUI(true);
       const doneList = currentCourse.progress.completed_lessons || [];
       if (!doneList.includes(currentLesson.id)) {
         doneList.push(currentLesson.id);
@@ -452,8 +712,7 @@
     function seekVideo(sec, autoplay = true) {
       if (!currentLesson || currentLesson.type === 'break') return;
       const vid = currentLesson.youtube_id || currentCourse.youtube_id;
-      const startSec = Math.max(0, Math.floor(currentLesson.start_sec || 0));
-      const endSec = Math.max(startSec + 10, Math.floor(startSec + getLessonDurationSec(currentLesson)));
+      const { startSec, endSec } = getPartBounds();
       const clamped = Math.max(startSec, Math.min(endSec - 1, Math.floor(sec)));
       if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
         ytPlayer.seekTo(clamped, true);
@@ -463,26 +722,73 @@
       }
     }
 
-    async function loadCourseById(id) {
-      const res = await fetch(`/api/courses/${encodeURIComponent(id)}`);
-      if (!res.ok) {
-        document.getElementById('lesson-title').textContent = 'Course not found';
-        document.getElementById('lesson-summary').textContent = 'Return to My Courses to pick another course.';
-        return;
+    function renderErrorState(title, message, showSignIn = false) {
+      document.getElementById('lesson-title').textContent = title;
+      document.getElementById('lesson-summary').textContent = message;
+      const actions = document.getElementById('player-error-actions');
+      if (actions) {
+        actions.classList.remove('hidden');
+        actions.innerHTML = showSignIn
+          ? `<button type="button" onclick="openAuthModal('login')" class="nb-btn nb-btn-accent px-4 py-2 text-xs font-bold cursor-pointer">Sign In →</button>
+             <a href="/courses" class="nb-btn nb-btn-white px-4 py-2 text-xs font-bold no-underline">My Courses</a>`
+          : `<a href="/" class="nb-btn nb-btn-accent px-4 py-2 text-xs font-bold no-underline">Create New Course →</a>
+             <a href="/courses" class="nb-btn nb-btn-white px-4 py-2 text-xs font-bold no-underline">My Courses</a>`;
       }
-      currentCourse = await res.json();
+    }
+
+    function hydrateLoadedCourse(course) {
+      currentCourse = course;
+      if (typeof cacheCourseLocally === 'function') cacheCourseLocally(currentCourse);
       localStorage.setItem('learnit_recent_course', currentCourse.id);
       document.title = `${currentCourse.title} — LearnIt`;
       document.getElementById('player-channel').textContent = currentCourse.channel;
       document.getElementById('player-course-title').textContent = currentCourse.title;
-      document.getElementById('course-total-badge').textContent = `Total: ${currentCourse.duration_label}`;
+      document.getElementById('course-total-badge').textContent = `Video: ${currentCourse.duration_label}`;
+      document.getElementById('player-error-actions')?.classList.add('hidden');
 
-      // Automatically resume at the first unlocked incomplete part!
       const all = getAllLessons();
       const firstIdx = Math.min(getFirstUnlockedPendingIndex(), Math.max(0, all.length - 1));
       if (all[firstIdx]) selectLesson(all[firstIdx].id, true);
       renderCurriculum();
       renderSchedule();
+    }
+
+    async function loadCourseById(id) {
+      try {
+        const res = await fetch(`/api/courses/${encodeURIComponent(id)}`);
+        if (res.ok) {
+          hydrateLoadedCourse(await res.json());
+          return;
+        }
+        if (res.status === 403) {
+          renderErrorState('Sign in required', 'This course belongs to a signed-in account. Sign in to resume it.', true);
+          return;
+        }
+        // 404 recovery: restore from browser cache if serverless cold start cleared /tmp/learnit.db
+        const cached = typeof getCachedCourseLocally === 'function' ? getCachedCourseLocally(id) : null;
+        if (cached) {
+          const restoreRes = await fetch('/api/courses/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ course: cached }),
+          });
+          if (restoreRes.ok) {
+            hydrateLoadedCourse(await restoreRes.json());
+            showToast('Restored your saved course automatically!');
+            return;
+          }
+          hydrateLoadedCourse(cached);
+          return;
+        }
+        renderErrorState('Course not found', 'We could not locate that course. Try opening one from My Courses or pasting the YouTube link again.');
+      } catch {
+        const cached = typeof getCachedCourseLocally === 'function' ? getCachedCourseLocally(id) : null;
+        if (cached) {
+          hydrateLoadedCourse(cached);
+          return;
+        }
+        renderErrorState('Connection error', 'Could not reach the server. Please refresh and try again.');
+      }
     }
 
     async function initPlayerPage() {
@@ -492,9 +798,7 @@
       if (!id && parts.length >= 2 && parts[0] === 'player') {
         id = decodeURIComponent(parts[1]);
       }
-      if (!id) {
-        id = localStorage.getItem('learnit_recent_course');
-      }
+      if (!id) id = localStorage.getItem('learnit_recent_course');
       if (!id) {
         const res = await fetch('/api/courses');
         const list = await res.json();
@@ -556,7 +860,7 @@
           </div>`;
       }
 
-      // Vertical Skill Quest Path with LOCK badges
+      // Vertical Skill Quest Path
       let partNum = 0;
       document.getElementById('curriculum-tree').innerHTML = currentCourse.modules.map((m, mi) => {
         const mDoneCount = m.lessons.filter((l) => completed.has(l.id) || skipped.has(l.id)).length;
@@ -570,7 +874,7 @@
               <span class="px-2 py-0.5 rounded-full border-2 border-black text-[10px] font-extrabold shrink-0 ${mDoneCount === m.lessons.length && m.lessons.length ? 'bg-emerald-500 text-white' : 'muted-card'}">${mDoneCount}/${m.lessons.length}</span>
             </div>
 
-            <div class="relative pl-5 space-y-3">
+            <div class="relative pl-6 space-y-2.5">
               <div class="absolute left-[13px] top-3 bottom-3 w-0.5 bg-black/25"></div>
               ${m.lessons.map((l) => {
                 const isActive = currentLesson && currentLesson.id === l.id;
@@ -580,8 +884,8 @@
 
                 if (l.type === 'break') {
                   return `
-                    <div class="relative flex items-center gap-3">
-                      <span class="absolute -left-5 w-7 h-7 rounded-full border-2 border-dashed border-black flex items-center justify-center text-xs z-10 ${isActive ? 'nb-btn-accent scale-110' : locked ? 'muted-card opacity-55' : 'sage-card'}">${locked ? '🔒' : '☕'}</span>
+                    <div class="relative flex items-center gap-3" ${isActive ? 'id="active-lesson-node"' : ''}>
+                      <span class="absolute -left-6 w-7 h-7 rounded-full border-2 border-dashed border-black flex items-center justify-center text-xs z-10 ${isActive ? 'nb-btn-accent scale-110' : locked ? 'muted-card opacity-55' : 'sage-card'}">${locked ? '🔒' : '☕'}</span>
                       <button type="button" onclick="selectLesson('${l.id}')" class="w-full text-left px-3 py-2.5 rounded-xl border-2 border-dashed border-black text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${isActive ? 'nb-btn-accent shadow-hard-4' : locked ? 'muted-card opacity-55' : 'sage-card hover:-translate-y-0.5'}">
                         <div class="min-w-0 truncate">
                           <span class="inline-block px-1.5 py-0.5 bg-black text-white rounded-[4px] text-[9px] uppercase mr-1">${locked ? 'Locked' : 'Break'}</span>
@@ -604,18 +908,18 @@
                   : 'surface-card';
 
                 return `
-                  <div class="relative flex items-center gap-3">
-                    <span class="absolute -left-5 w-7 h-7 rounded-full border-2 border-black flex items-center justify-center text-[11px] font-extrabold z-10 transition ${nodeClass}">
+                  <div class="relative flex items-center gap-3" ${isActive ? 'id="active-lesson-node"' : ''}>
+                    <span class="absolute -left-6 w-7 h-7 rounded-full border-2 border-black flex items-center justify-center text-[11px] font-extrabold z-10 transition ${nodeClass}">
                       ${isDone ? '✓' : isSkipped ? '⚡' : locked ? '🔒' : partNum}
                     </span>
                     <button type="button" onclick="selectLesson('${l.id}')" class="w-full text-left px-3.5 py-2.5 rounded-xl border-2 border-black text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${isActive ? 'nb-btn-accent shadow-hard-4 -translate-y-0.5' : locked ? 'muted-card opacity-55' : 'muted-card hover:-translate-y-0.5'}">
                       <div class="min-w-0 space-y-0.5">
                         <div class="flex items-center gap-1.5">
-                          ${isActive ? '<span class="w-2 h-2 rounded-full bg-black animate-ping"></span>' : ''}
+                          ${isActive ? '<span class="w-2 h-2 rounded-full bg-black animate-ping shrink-0"></span>' : ''}
                           <span class="truncate">${escapeHtml(l.title)}</span>
                         </div>
                         <span class="inline-block text-[9px] uppercase tracking-wider opacity-70 font-mono">
-                          ${locked ? 'Complete previous part to unlock' : isSkipped ? 'Skipped via Placement' : `${fmtTime(l.start_sec)} – ${fmtTime((l.start_sec || 0) + getLessonDurationSec(l))}`}
+                          ${locked ? 'Complete previous part to unlock' : isSkipped ? 'Skipped via Placement' : `Part ${partNum} • ${l.duration}`}
                         </span>
                       </div>
                       <span class="shrink-0 font-mono text-[11px] opacity-80">${l.duration}</span>
@@ -625,6 +929,11 @@
             </div>
           </div>`;
       }).join('');
+
+      // Smoothly bring active lesson into view inside the scroll container
+      requestAnimationFrame(() => {
+        document.getElementById('active-lesson-node')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     }
 
     function selectLesson(id, skipLockCheck = false) {
@@ -655,11 +964,15 @@
         if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
       } else {
         const vid = currentLesson.youtube_id || currentCourse.youtube_id;
-        const startSec = Math.max(0, Math.floor(currentLesson.start_sec || 0));
-        const endSec = Math.max(startSec + 10, Math.floor(startSec + getLessonDurationSec(currentLesson)));
-        updatePartProgressUI(0, endSec - startSec);
-        document.getElementById('part-lock-label').textContent =
-          `Window: ${fmtTime(startSec)} – ${fmtTime(endSec)} (rest of video stays locked)`;
+        const { startSec, endSec, dur } = getPartBounds();
+        const lessonIdx = getAllLessons().filter((l) => l.type !== 'break').findIndex((l) => l.id === currentLesson.id) + 1;
+        const totalParts = getAllLessons().filter((l) => l.type !== 'break').length;
+
+        document.getElementById('lp-part-chip').textContent = `Part ${lessonIdx} of ${totalParts}`;
+        document.getElementById('lp-overlay-title').textContent = currentLesson.title;
+        document.getElementById('lp-pause-caption').textContent = `Click to play Part ${lessonIdx} (${fmtDurationExact(dur)})`;
+        document.getElementById('part-lock-label').textContent = `Bounded strictly to ${fmtDurationExact(dur)} — complete to unlock next`;
+        updatePartProgressUI(0, dur);
         loadBoundedVideo(vid, startSec, endSec, false);
       }
 
@@ -692,7 +1005,6 @@
       if (!currentLesson) return;
       const list = currentCourse.progress.completed_lessons || [];
       if (list.includes(currentLesson.id)) {
-        // Already completed: celebrate again or toggle off? Offer toggle off if user clicks again
         currentCourse.progress.completed_lessons = list.filter((id) => id !== currentLesson.id);
         await syncProgress();
         updateCompleteButton();
@@ -813,7 +1125,7 @@
         btn.textContent = '▢ Default';
       } else {
         main.className = 'lg:col-span-8 space-y-6';
-        sidebar.className = 'lg:col-span-4 space-y-4';
+        sidebar.className = 'lg:col-span-4 lg:sticky lg:top-24 space-y-4';
         btn.classList.remove('nb-btn-accent');
         btn.textContent = '▭ Theater';
       }
@@ -911,27 +1223,30 @@
       exp.classList.remove('hidden');
     }
 
-    // UPGRADED SPRINT & DAILY SCHEDULE (30m, 1h, 2h, 4h, 6h, 8h + custom hours!)
+    // EXACT SPRINT & DAILY SCHEDULE (zero misleading rounding like 5.0h!)
     function renderSchedule() {
       const panel = document.getElementById('panel-schedule');
-      const daily = currentCourse.progress.daily_minutes || 120;
+      const dailyMins = currentCourse.progress.daily_minutes || 120;
+      const dailySec = dailyMins * 60;
       const all = getAllLessons();
-      const totalMins = all.reduce((sum, l) => sum + (parseInt(l.duration) || Math.round(getLessonDurationSec(l) / 60)), 0);
+
+      const videoSec = all.filter((l) => l.type !== 'break').reduce((s, l) => s + getLessonDurationSec(l), 0);
+      const breakSec = all.filter((l) => l.type === 'break').reduce((s, l) => s + getLessonDurationSec(l), 0);
 
       const sessions = [];
       let bucket = [];
-      let acc = 0;
+      let accSec = 0;
       all.forEach((l) => {
-        const mins = parseInt(l.duration) || Math.round(getLessonDurationSec(l) / 60);
-        if (acc + mins > daily && bucket.length) {
-          sessions.push({ items: bucket, mins: acc });
+        const sec = getLessonDurationSec(l);
+        if (accSec + sec > dailySec && bucket.length) {
+          sessions.push({ items: bucket, sec: accSec });
           bucket = [];
-          acc = 0;
+          accSec = 0;
         }
         bucket.push(l);
-        acc += mins;
+        accSec += sec;
       });
-      if (bucket.length) sessions.push({ items: bucket, mins: acc });
+      if (bucket.length) sessions.push({ items: bucket, sec: accSec });
 
       const presets = [
         { mins: 30, label: '30m' },
@@ -942,32 +1257,35 @@
         { mins: 480, label: '8h' },
       ];
       const finishToday = sessions.length === 1;
-      const totalHoursLabel = totalMins >= 60 ? `${(totalMins / 60).toFixed(1)}h` : `${totalMins}m`;
+      const breakdown = breakSec > 0
+        ? `${fmtDurationExact(videoSec)} video + ${fmtDurationExact(breakSec)} breaks`
+        : `${fmtDurationExact(videoSec)} video`;
 
       panel.innerHTML = `
         <div class="dominant-bg border-2 border-black rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p class="text-[11px] font-bold uppercase opacity-75">Finish Plan</p>
+            <p class="text-[11px] font-bold uppercase opacity-75">Study Plan</p>
             <p class="font-display text-2xl font-extrabold">
-              ${finishToday ? `Finish Today in 1 Sprint!` : `${sessions.length} Sessions (${totalHoursLabel} total)`}
+              ${finishToday ? 'Finish in 1 Session!' : `${sessions.length} Sessions`}
             </p>
+            <p class="text-xs font-medium opacity-80 mt-0.5">${breakdown}</p>
           </div>
           <span class="surface-card border-2 border-black px-3 py-1.5 rounded-full text-xs font-bold font-mono self-start sm:self-auto">
-            Pace: ${daily >= 60 ? `${(daily / 60).toFixed(daily % 60 === 0 ? 0 : 1)}h` : `${daily}m`} / session
+            Pace: ${fmtDurationExact(dailySec)} / session
           </span>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap gap-2">
             ${presets.map((p) => `
-              <button type="button" onclick="setDailyMinutes(${p.mins})" class="nb-btn px-3.5 py-1.5 text-xs font-bold cursor-pointer ${daily === p.mins ? 'nb-btn-accent' : 'nb-btn-white'}">
+              <button type="button" onclick="setDailyMinutes(${p.mins})" class="nb-btn px-3.5 py-1.5 text-xs font-bold cursor-pointer ${dailyMins === p.mins ? 'nb-btn-accent' : 'nb-btn-white'}">
                 ${p.label}
               </button>
             `).join('')}
           </div>
           <label class="flex items-center gap-2 text-xs font-bold">
             Custom (hrs):
-            <input id="custom-hours-input" type="number" min="0.5" max="16" step="0.5" value="${(daily / 60).toFixed(1)}" class="w-16 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
+            <input id="custom-hours-input" type="number" min="0.5" max="16" step="0.5" value="${Number((dailyMins / 60).toFixed(2))}" class="w-16 border-2 border-black rounded-[8px] px-2 py-1 text-center" />
             <button type="button" onclick="applyCustomHours()" class="nb-btn nb-btn-black px-3 py-1 text-xs font-bold cursor-pointer">Apply</button>
           </label>
         </div>
@@ -976,8 +1294,8 @@
           ${sessions.map((s, idx) => `
             <div class="p-4 muted-card border-2 border-black rounded-xl space-y-2">
               <div class="flex items-center justify-between border-b border-black/15 pb-1.5">
-                <p class="font-display font-extrabold text-sm">${finishToday ? 'Today • Single Sprint' : `Session / Day ${idx + 1}`}</p>
-                <span class="px-2 py-0.5 rounded-full border border-black nb-btn-accent text-[10px] font-mono font-bold">${s.mins >= 60 ? `${(s.mins / 60).toFixed(1)}h` : `${s.mins}m`}</span>
+                <p class="font-display font-extrabold text-sm">${finishToday ? 'Today • Single Sprint' : `Session ${idx + 1}`}</p>
+                <span class="px-2 py-0.5 rounded-full border border-black nb-btn-accent text-[10px] font-mono font-bold">${fmtDurationExact(s.sec)}</span>
               </div>
               <div class="space-y-1">
                 ${s.items.map((l) => `
@@ -987,8 +1305,7 @@
                   </p>
                 `).join('')}
               </div>
-            </div>
-          `).join('')}
+            </div>`).join('')}
         </div>`;
     }
 
@@ -1094,6 +1411,7 @@
       renderStructureEditor();
     }
     async function saveStructureChanges() {
+      if (typeof cacheCourseLocally === 'function') cacheCourseLocally({ ...currentCourse, modules: draftModules });
       await fetch(`/api/courses/${currentCourse.id}/structure`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -1107,12 +1425,19 @@
     }
 
     async function syncProgress() {
+      if (typeof cacheCourseLocally === 'function') cacheCourseLocally(currentCourse);
       await fetch(`/api/courses/${currentCourse.id}/progress`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(currentCourse.progress),
       });
     }
+
+    window.onAuthChanged = () => {
+      if (currentCourse && document.getElementById('player-error-actions')?.classList.contains('hidden') === false) {
+        initPlayerPage();
+      }
+    };
 
     renderSharedShell('courses');
     renderSharedFooter();

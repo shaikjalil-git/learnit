@@ -86,17 +86,27 @@ class ProgressUpdate(BaseModel):
 
 
 def get_current_user(request: Request) -> Optional[Dict[str, Any]]:
-    token = request.cookies.get(auth.SESSION_COOKIE)
-    return auth.verify_session_token(token)
+    raw_token = request.cookies.get(auth.SESSION_COOKIE)
+    if not raw_token:
+        return None
+    token_hash = auth.hash_session_token(raw_token)
+    return database.get_user_by_session(token_hash)
 
 
-def _set_session_cookie(response: Response, user: Dict[str, Any]) -> None:
-    token = auth.create_session_token(user)
+def _set_session_cookie(request: Request, response: Response, user: Dict[str, Any]) -> None:
+    raw_token = auth.generate_session_token()
+    token_hash = auth.hash_session_token(raw_token)
+    expires_at = auth.session_expiry_ts()
+    user_agent = request.headers.get("user-agent", "")
+    database.create_session(token_hash, user["id"], expires_at, user_agent=user_agent)
+    secure = auth.is_https_request(dict(request.headers), request.url.scheme)
     response.set_cookie(
         key=auth.SESSION_COOKIE,
-        value=token,
+        value=raw_token,
         httponly=True,
         samesite="lax",
+        secure=secure,
+        path="/",
         max_age=auth.SESSION_TTL_SEC,
     )
 
@@ -112,7 +122,11 @@ def _assert_course_access(course: Optional[Dict[str, Any]], user: Optional[Dict[
 
 @app.get("/health")
 def health_check() -> Dict[str, Any]:
-    return {"status": "ok", "courses": len(database.list_courses())}
+    return {
+        "status": "ok",
+        "database": database.db_info(),
+        "courses": len(database.list_courses()),
+    }
 
 
 @app.get("/")
@@ -142,30 +156,41 @@ def serve_player_page(course_id: Optional[str] = None) -> FileResponse:
 
 
 @app.post("/api/auth/register")
-def register(req: RegisterRequest, response: Response) -> Dict[str, Any]:
-    if "@" not in req.email or "." not in req.email.split("@")[-1]:
+def register(req: RegisterRequest, request: Request, response: Response) -> Dict[str, Any]:
+    email = req.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if len(req.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
     pw_hash = auth.hash_password(req.password)
-    user = database.create_user(req.name, req.email, pw_hash)
+    user = database.create_user(req.name, email, pw_hash)
     if not user:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
-    _set_session_cookie(response, user)
+    _set_session_cookie(request, response, user)
     return {"user": user}
 
 
 @app.post("/api/auth/login")
-def login(req: LoginRequest, response: Response) -> Dict[str, Any]:
+def login(req: LoginRequest, request: Request, response: Response) -> Dict[str, Any]:
     record = database.get_user_by_email(req.email)
     if not record or not auth.verify_password(req.password, record["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
-    user = {"id": record["id"], "name": record["name"], "email": record["email"]}
-    _set_session_cookie(response, user)
+    user = {
+        "id": record["id"],
+        "name": record["name"],
+        "email": record["email"],
+        "last_course_id": record.get("last_course_id"),
+    }
+    _set_session_cookie(request, response, user)
     return {"user": user}
 
 
 @app.post("/api/auth/logout")
-def logout(response: Response) -> Dict[str, str]:
-    response.delete_cookie(auth.SESSION_COOKIE)
+def logout(request: Request, response: Response) -> Dict[str, str]:
+    raw_token = request.cookies.get(auth.SESSION_COOKIE)
+    if raw_token:
+        database.delete_session(auth.hash_session_token(raw_token))
+    response.delete_cookie(auth.SESSION_COOKIE, path="/")
     return {"status": "ok"}
 
 
@@ -180,10 +205,74 @@ def get_courses(request: Request) -> List[Dict[str, Any]]:
     return database.list_courses(user_id=user["id"] if user else None)
 
 
+@app.get("/api/courses/recent")
+def get_recent_course_endpoint(request: Request, hint: Optional[str] = None) -> Dict[str, Any]:
+    user = get_current_user(request)
+    course = database.get_recent_course(
+        user_id=user["id"] if user else None,
+        fallback_course_id=hint,
+    )
+    return {"course": course}
+
+
+@app.post("/api/courses/sync")
+def sync_cached_courses(req: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    """Restore any missing courses from client cache (safe against ephemeral serverless cold starts)."""
+    user = get_current_user(request)
+    owner_id = user["id"] if user else None
+    raw_list = req.get("courses") or []
+    restored = 0
+    for c in raw_list[:20]:
+        if not isinstance(c, dict):
+            continue
+        cid = str(c.get("id") or "")
+        if not cid or cid == database.SAMPLE_COURSE_ID:
+            continue
+        required = ("title", "channel", "youtube_id", "thumbnail_url", "duration_label", "modules")
+        if not all(k in c for k in required):
+            continue
+        if database.get_course(cid):
+            continue
+        course_obj = {
+            "id": cid,
+            "title": str(c["title"]),
+            "channel": str(c["channel"]),
+            "youtube_id": str(c["youtube_id"]),
+            "thumbnail_url": str(c["thumbnail_url"]),
+            "duration_label": str(c["duration_label"]),
+            "description": str(c.get("description", "")),
+            "modules": c["modules"],
+            "placement_test": c.get("placement_test", []),
+            "progress": c.get(
+                "progress",
+                {
+                    "completed_lessons": [],
+                    "skipped_lessons": [],
+                    "quiz_scores": {},
+                    "placement_completed": False,
+                    "daily_minutes": 120,
+                },
+            ),
+        }
+        database.save_course(course_obj, owner_id=owner_id)
+        restored += 1
+    return {"restored": restored, "courses": database.list_courses(user_id=owner_id)}
+
+
 @app.get("/api/courses/{course_id}")
 def get_course_detail(course_id: str, request: Request) -> Dict[str, Any]:
     user = get_current_user(request)
-    return _assert_course_access(database.get_course(course_id), user)
+    course = _assert_course_access(database.get_course(course_id), user)
+    database.touch_course(course_id, user_id=user["id"] if user else None)
+    return course
+
+
+@app.post("/api/courses/{course_id}/touch")
+def touch_course_endpoint(course_id: str, request: Request) -> Dict[str, str]:
+    user = get_current_user(request)
+    _assert_course_access(database.get_course(course_id), user)
+    database.touch_course(course_id, user_id=user["id"] if user else None)
+    return {"status": "ok"}
 
 
 class PlaylistGenerateRequest(BaseModel):
@@ -219,57 +308,133 @@ async def generate_playlist_course(req: PlaylistGenerateRequest, request: Reques
     return course
 
 
+class RestoreCourseRequest(BaseModel):
+    course: Dict[str, Any]
+
+
+@app.post("/api/courses/restore")
+def restore_course(req: RestoreCourseRequest, request: Request) -> Dict[str, Any]:
+    """Restore a course from client cache (prevents 'Course not found' on ephemeral cold starts)."""
+    user = get_current_user(request)
+    c = req.course
+    required = ("id", "title", "channel", "youtube_id", "thumbnail_url", "duration_label", "modules")
+    if not all(k in c for k in required):
+        raise HTTPException(status_code=400, detail="Invalid course payload")
+    existing = database.get_course(str(c["id"]))
+    if existing:
+        return _assert_course_access(existing, user)
+    course_obj = {
+        "id": str(c["id"]),
+        "title": str(c["title"]),
+        "channel": str(c["channel"]),
+        "youtube_id": str(c["youtube_id"]),
+        "thumbnail_url": str(c["thumbnail_url"]),
+        "duration_label": str(c["duration_label"]),
+        "description": str(c.get("description", "")),
+        "modules": c["modules"],
+        "placement_test": c.get("placement_test", []),
+        "progress": c.get(
+            "progress",
+            {
+                "completed_lessons": [],
+                "skipped_lessons": [],
+                "quiz_scores": {},
+                "placement_completed": False,
+                "daily_minutes": 120,
+            },
+        ),
+    }
+    owner_id = user["id"] if user else None
+    course_obj["owner_id"] = owner_id
+    database.save_course(course_obj, owner_id=owner_id)
+    return course_obj
+
+
 @app.post("/api/courses/generate")
 async def generate_course(req: GenerateRequest, request: Request) -> Dict[str, Any]:
     user = get_current_user(request)
-    video_id = extract_youtube_id(req.url)
+    raw_url = req.url.strip()
+
+    # Auto-detect playlist links even if pasted on the Single Video tab
+    playlist_id = extract_playlist_id(raw_url)
+    video_id = extract_youtube_id(raw_url)
+    if playlist_id and not video_id:
+        playlist_meta = await fetch_youtube_playlist(playlist_id)
+        if not playlist_meta["videos"]:
+            raise HTTPException(
+                status_code=404,
+                detail="Could not load videos from this playlist. Make sure the playlist is public.",
+            )
+        course = build_course_from_playlist(
+            playlist_id,
+            playlist_meta,
+            target_module_minutes=45,
+            break_minutes=req.break_minutes if req.break_minutes is not None else 5,
+        )
+        owner_id = user["id"] if user else None
+        course["owner_id"] = owner_id
+        database.save_course(course, owner_id=owner_id)
+        return course
+
     if not video_id:
         raise HTTPException(
             status_code=400,
             detail="Please enter a valid YouTube video URL (e.g., https://www.youtube.com/watch?v=...).",
         )
-    meta = await fetch_youtube_metadata(video_id)
-    transcript = fetch_transcript(video_id)
-    is_auto = req.mode.lower() != "manual"
-    course = build_course_from_transcript(
-        video_id,
-        meta,
-        transcript,
-        num_modules=None if is_auto else req.num_modules,
-        num_parts=None if is_auto else req.num_parts,
-        break_minutes=None if is_auto else (req.break_minutes or 0),
-    )
-    if transcript:
-        llm_data = await _try_llm_structure(
+    try:
+        meta = await fetch_youtube_metadata(video_id)
+        transcript = fetch_transcript(video_id)
+        is_auto = req.mode.lower() != "manual"
+        course = build_course_from_transcript(
+            video_id,
             meta,
             transcript,
-            num_modules=None if is_auto else (req.num_modules or 2),
-            num_parts=None if is_auto else (req.num_parts or 4),
+            num_modules=None if is_auto else req.num_modules,
+            num_parts=None if is_auto else req.num_parts,
+            break_minutes=None if is_auto else (req.break_minutes or 0),
         )
-        if llm_data and llm_data.get("modules"):
-            flat_llm = [l for m in llm_data["modules"] for l in m.get("lessons", [])]
-            idx = 0
-            for m_idx, m in enumerate(course["modules"]):
-                if m_idx < len(llm_data["modules"]) and llm_data["modules"][m_idx].get("title"):
-                    m["title"] = llm_data["modules"][m_idx]["title"]
-                for l in m["lessons"]:
-                    if l.get("type") != "break" and idx < len(flat_llm):
-                        if flat_llm[idx].get("title"):
-                            l["title"] = flat_llm[idx]["title"]
-                        if flat_llm[idx].get("summary"):
-                            l["summary"] = flat_llm[idx]["summary"]
-                        idx += 1
-    owner_id = user["id"] if user else None
-    course["owner_id"] = owner_id
-    database.save_course(course, owner_id=owner_id)
-    return course
+        if transcript:
+            llm_data = await _try_llm_structure(
+                meta,
+                transcript,
+                num_modules=None if is_auto else (req.num_modules or 2),
+                num_parts=None if is_auto else (req.num_parts or 4),
+            )
+            if llm_data and llm_data.get("modules"):
+                flat_llm = [l for m in llm_data["modules"] for l in m.get("lessons", [])]
+                idx = 0
+                for m_idx, m in enumerate(course["modules"]):
+                    if m_idx < len(llm_data["modules"]):
+                        llm_mt = str(llm_data["modules"][m_idx].get("title") or "").strip()
+                        if llm_mt:
+                            m["title"] = llm_mt
+                    for l in m["lessons"]:
+                        if l.get("type") != "break" and idx < len(flat_llm):
+                            llm_lt = str(flat_llm[idx].get("title") or "").strip()
+                            llm_ls = str(flat_llm[idx].get("summary") or "").strip()
+                            if llm_lt:
+                                l["title"] = llm_lt
+                            if llm_ls:
+                                l["summary"] = llm_ls
+                            idx += 1
+        owner_id = user["id"] if user else None
+        course["owner_id"] = owner_id
+        database.save_course(course, owner_id=owner_id)
+        return course
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate course from this YouTube link: {exc}",
+        )
 
 
 @app.post("/api/courses/{course_id}/progress")
 def save_progress(course_id: str, req: ProgressUpdate, request: Request) -> Dict[str, str]:
     user = get_current_user(request)
     _assert_course_access(database.get_course(course_id), user)
-    database.update_progress(course_id, req.model_dump())
+    database.update_progress(course_id, req.model_dump(), user_id=user["id"] if user else None)
     return {"status": "ok"}
 
 
@@ -285,5 +450,5 @@ def save_structure(course_id: str, req: StructureUpdate, request: Request) -> Di
 def remove_course(course_id: str, request: Request) -> Dict[str, str]:
     user = get_current_user(request)
     _assert_course_access(database.get_course(course_id), user)
-    database.delete_course(course_id)
+    database.delete_course(course_id, user_id=user["id"] if user else None)
     return {"status": "deleted"}
